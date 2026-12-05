@@ -101,7 +101,7 @@ add_phone() {
 	config_get ext "$s" ext
 	config_get name "$s" name
 	config_get secret "$s" secret
-	config_get srtp "$s" srtp optimistic
+	config_get srtp "$s" srtp none
 	if ! is_ext "$ext"; then log "phone $s: bad extension '$ext' - skipped"; return; fi
 	if [ ${#secret} -lt 8 ]; then log "phone $ext: secret shorter than 8 chars - skipped"; return; fi
 	case " $PHONES " in *" $ext "*) log "phone $ext: duplicate - skipped"; return ;; esac
@@ -262,17 +262,60 @@ clearglobalvars=no
 EOF
 config_foreach add_trunk trunk
 
-# --- phones dialplan: internal, echo test, number normalisation --------------
+# --- routes ---------------------------------------------------------------------
+# A route with "length" matches dialled numbers of exactly that many digits
+# (e.g. prefix 1 + length 3 = 1XX: extensions of a provider's virtual PBX)
+# and sends them unchanged. Other routes match the normalised E.164 number by
+# prefix in [sipgw-out]; Asterisk picks the most specific pattern.
+SEEN="" SHORT="$TMP/short" LONG="$TMP/long"
+: > "$SHORT"; : > "$LONG"
+add_route() {
+	local s="$1" name prefix trunk fb len pat key out
+	config_get name "$s" name "$s"
+	config_get prefix "$s" prefix
+	config_get trunk "$s" trunk
+	config_get fb "$s" fallback
+	config_get len "$s" length
+	if ! is_digits "$prefix"; then log "route '$name': prefix must be digits - skipped"; return; fi
+	case " $TRUNKS " in *" $trunk "*) ;; *) log "route '$name': trunk '$trunk' not enabled - skipped"; return ;; esac
+	case " $TRUNKS " in *" $fb "*) ;; *) fb="" ;; esac
+	[ "$fb" = "$trunk" ] && fb=""
+	if [ -n "$len" ]; then
+		if ! is_digits "$len" || [ "$len" -lt 2 ] || [ "$len" -gt 15 ] || [ "$len" -lt "${#prefix}" ]; then
+			log "route '$name': length must be 2-15 and not shorter than the prefix - skipped"; return
+		fi
+		pat="_$prefix"; local i=${#prefix}
+		while [ "$i" -lt "$len" ]; do pat="${pat}X"; i=$((i + 1)); done
+		key="s$pat" out="$SHORT"
+	else
+		if [ -n "$prefix" ]; then pat="_${prefix}X."; else pat="_X."; fi
+		key="l$pat" out="$LONG"
+	fi
+	case " $SEEN " in *" $key "*) log "route '$name': pattern $pat already routed - skipped"; return ;; esac
+	SEEN="$SEEN $key"
+	cat >> "$out" <<EOF
+exten => $pat,1,NoOp(route $(esc "$name" | tr -d '()') -> $trunk${fb:+ (fallback $fb)})
+ same => n,Gosub(sipgw-dial,s,1(\${EXTEN},$trunk,$fb))
+ same => n,Hangup()
+EOF
+}
+config_foreach add_route route
+[ -s "$LONG" ] || echo "exten => _X.,1,Congestion(5)" > "$LONG"
+
+# --- phones dialplan: internal, echo test, short routes, normalisation -------
 {
 	echo
 	echo "[sipgw-phones]"
 	echo "exten => $echo_ext,1,Answer()"
 	echo " same => n,Echo()"
 	echo " same => n,Hangup()"
+	echo "; local phones (exact numbers win over route patterns)"
 	for e in $PHONES; do
 		echo "exten => $e,1,Dial(PJSIP/$e,30)"
 		echo " same => n,Hangup()"
 	done
+	echo "; short-number routes (sent unchanged)"
+	cat "$SHORT"
 	echo "; normalise to E.164 digits without '+'"
 	echo "exten => _+X.,1,Goto(sipgw-out,\${EXTEN:1},1)"
 	echo "exten => _00X.,1,Goto(sipgw-out,\${EXTEN:2},1)"
@@ -290,30 +333,8 @@ config_foreach add_trunk trunk
 	echo
 	echo "[sipgw-out]"
 	echo "; one pattern per route; Asterisk picks the most specific prefix"
+	cat "$LONG"
 } >> "$X"
-
-SEEN_PREFIX=""
-add_route() {
-	local s="$1" name prefix trunk fb pat
-	config_get name "$s" name "$s"
-	config_get prefix "$s" prefix
-	config_get trunk "$s" trunk
-	config_get fb "$s" fallback
-	if ! is_digits "$prefix"; then log "route '$name': prefix must be digits - skipped"; return; fi
-	case " $TRUNKS " in *" $trunk "*) ;; *) log "route '$name': trunk '$trunk' not enabled - skipped"; return ;; esac
-	case " $TRUNKS " in *" $fb "*) ;; *) fb="" ;; esac
-	[ "$fb" = "$trunk" ] && fb=""
-	case " $SEEN_PREFIX " in *" p$prefix "*) log "route '$name': prefix '$prefix' already routed - skipped"; return ;; esac
-	SEEN_PREFIX="$SEEN_PREFIX p$prefix"
-	if [ -n "$prefix" ]; then pat="_${prefix}X."; else pat="_X."; fi
-	cat >> "$X" <<EOF
-exten => $pat,1,NoOp(route $(esc "$name" | tr -d '()') -> $trunk${fb:+ (fallback $fb)})
- same => n,Gosub(sipgw-dial,s,1(\${EXTEN},$trunk,$fb))
- same => n,Hangup()
-EOF
-}
-config_foreach add_route route
-[ -n "$SEEN_PREFIX" ] || echo "exten => _X.,1,Congestion(5)" >> "$X"
 
 # --- install --------------------------------------------------------------------
 install_conf() { # <tmpfile> <name> <mode>

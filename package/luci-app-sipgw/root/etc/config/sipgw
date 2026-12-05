@@ -12,15 +12,15 @@ config general 'general'
 	option echo_ext '*43'
 
 config phone
-	option ext '100'
-	option name 'Phone 100'
-	option srtp 'optimistic'
+	option ext '300'
+	option name 'Phone 300'
+	option srtp 'none'
 	option secret ''
 
 config phone
-	option ext '101'
-	option name 'Phone 101'
-	option srtp 'optimistic'
+	option ext '301'
+	option name 'Phone 301'
+	option srtp 'none'
 	option secret ''
 
 config trunk 'novofon'
@@ -47,6 +47,18 @@ config trunk 'zadarma'
 	option srtp 'optimistic'
 	list codec 'alaw'
 	list codec 'ulaw'
+
+config route
+	option name 'Zadarma PBX 1XX'
+	option prefix '1'
+	option length '3'
+	option trunk 'zadarma'
+
+config route
+	option name 'Novofon PBX 2XX'
+	option prefix '2'
+	option length '3'
+	option trunk 'novofon'
 
 config route
 	option name 'Russia +7'

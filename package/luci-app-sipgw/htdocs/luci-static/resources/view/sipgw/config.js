@@ -176,14 +176,14 @@ return view.extend({
 		o.modalonly = true;
 		o.validate = function(id, v) { return (v && v.length >= 8) ? true : _('At least 8 characters'); };
 		o = s.option(form.ListValue, 'srtp', _('Media encryption'));
-		o.value('optimistic', _('SRTP if the phone supports it'));
-		o.value('required', _('SRTP required (phone must offer SRTP/SDES)'));
-		o.value('none', _('None'));
-		o.default = 'optimistic';
+		o.value('none', _('None (works with every client)'));
+		o.value('optimistic', _('SRTP if supported (some clients reject the offer)'));
+		o.value('required', _('SRTP required (phone must support SRTP/SDES)'));
+		o.default = 'none';
 
 		/* routes */
 		s = m.section(form.GridSection, 'route', _('Outgoing routes'),
-			_('The longest matching prefix wins. An empty prefix is the default route.'));
+			_('Full numbers: the longest matching prefix wins, an empty prefix is the default route. Short numbers: set Exact length.'));
 		s.addremove = true;
 		s.anonymous = true;
 		s.sortable = true;
@@ -192,6 +192,10 @@ return view.extend({
 		o = s.option(form.Value, 'prefix', _('Number prefix'));
 		o.placeholder = _('(default)');
 		o.validate = digits(true);
+		o = s.option(form.Value, 'length', _('Exact length'),
+			_('Short numbers only: e.g. prefix 1 + length 3 = 100–199 (provider PBX extensions), sent unchanged.'));
+		o.placeholder = _('any');
+		o.datatype = 'range(2,15)';
 		o = s.option(form.ListValue, 'trunk', _('Provider'));
 		o.rmempty = false;
 		o = s.option(form.ListValue, 'fallback', _('Fallback provider'),
