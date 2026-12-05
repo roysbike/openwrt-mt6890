@@ -12,7 +12,7 @@ LUCI_DEPENDS:=+rpcd +ca-bundle +openssl-util \
 	+asterisk +asterisk-pjsip +asterisk-res-srtp +asterisk-res-rtp-asterisk \
 	+asterisk-codec-alaw +asterisk-codec-ulaw +asterisk-codec-g722 \
 	+asterisk-codec-opus +asterisk-codec-gsm +asterisk-bridge-simple \
-	+asterisk-res-timing-pthread
+	+asterisk-res-timing-pthread +asterisk-app-stack
 LUCI_PKGARCH:=all
 
 PKG_LICENSE:=GPL-2.0
