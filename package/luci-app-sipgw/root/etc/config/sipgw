@@ -55,9 +55,12 @@ config route
 	option trunk 'zadarma'
 
 config route
-	option name 'Novofon PBX 2XX'
+	option name 'Novofon PBX 2XX -> 1XX'
 	option prefix '2'
 	option length '3'
+	# 2XX is sent to Novofon as 1XX (both PBXs number extensions 1XX)
+	option strip '1'
+	option prepend '1'
 	option trunk 'novofon'
 
 config route

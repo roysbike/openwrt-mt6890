@@ -270,8 +270,13 @@ config_foreach add_trunk trunk
 SEEN="" SHORT="$TMP/short" LONG="$TMP/long"
 : > "$SHORT"; : > "$LONG"
 add_route() {
-	local s="$1" name prefix trunk fb len pat key out
+	local s="$1" name prefix trunk fb len pat key out strip prepend num
 	config_get name "$s" name "$s"
+	config_get strip "$s" strip 0
+	config_get prepend "$s" prepend
+	is_digits "$strip" && [ -n "$strip" ] && [ "$strip" -le 15 ] || strip=0
+	case "$prepend" in *[!0-9]*) log "route '$name': prepend must be digits - ignored"; prepend="" ;; esac
+	if [ "$strip" -gt 0 ]; then num="$prepend\${EXTEN:$strip}"; else num="$prepend\${EXTEN}"; fi
 	config_get prefix "$s" prefix
 	config_get trunk "$s" trunk
 	config_get fb "$s" fallback
@@ -307,8 +312,8 @@ EOF
 	fi
 	[ "$down" = 1 ] && { trunk="$fb"; fb=""; }
 	cat >> "$out" <<EOF
-exten => $pat,1,NoOp(route $(esc "$name" | tr -d '()') -> $trunk${fb:+ (fallback $fb)})
- same => n,Gosub(sipgw-dial,s,1(\${EXTEN},$trunk,$fb))
+exten => $pat,1,NoOp(route $(esc "$name" | tr -d '()') -> $trunk${fb:+ (fallback $fb)} as $num)
+ same => n,Gosub(sipgw-dial,s,1($num,$trunk,$fb))
  same => n,Hangup()
 EOF
 }

@@ -197,6 +197,15 @@ return view.extend({
 			_('Short numbers only: e.g. prefix 1 + length 3 = 100–199 (provider PBX extensions), sent unchanged.'));
 		o.placeholder = _('any');
 		o.datatype = 'range(2,15)';
+		o = s.option(form.Value, 'strip', _('Strip'),
+			_('Leading digits removed before sending, e.g. 1 turns 201 into 01.'));
+		o.placeholder = '0';
+		o.datatype = 'range(0,15)';
+		o.modalonly = true;
+		o = s.option(form.Value, 'prepend', _('Prepend'),
+			_('Digits added in front after stripping, e.g. strip 1 + prepend 1 turns 201 into 101.'));
+		o.validate = digits(true);
+		o.modalonly = true;
 		o = s.option(form.ListValue, 'trunk', _('Provider'));
 		o.rmempty = false;
 		o = s.option(form.ListValue, 'fallback', _('Fallback provider'),
