@@ -1,0 +1,132 @@
+#!/bin/sh
+# rpcd exec plugin: SMS for the DWR-2000M (MT6890). Fork addition.
+#   info        own number (AT+CNUM), SMS centre, SIM storage use
+#   list        stored messages as raw PDUs (AT+CMGF=0, AT+CMGL=4); the
+#               LuCI view decodes GSM-7 / UCS-2 and joins long messages
+#   delete      {"index":N} -> AT+CMGD=N
+#   send        {"number":"+...","text":"..."} via the stock
+#               `stoneoim_sms sendSms` (Quectel libqlril, encodes the PDU);
+#               logged to /etc/sms/sent.json (one JSON object per line)
+#   sent        that log;  clear_sent  removes it
+# AT goes through `mipc_wan_cli --at_cmd_old` (--at_cmd is broken on the
+# port) under timeout, serialised with lock(1). Arguments never reach a
+# shell: validated, then passed as argv.
+. /usr/share/libubox/jshn.sh
+
+SMS_BIN="${MT6890_SMS_BIN:-/usr/bin/stoneoim_sms}"
+SENT="${MT6890_SMS_SENT:-/etc/sms/sent.json}"
+SENT_MAX=200
+LOCK=/var/lock/mt6890-sms.lock
+
+at() { # <AT command> -> $OUT (CR stripped, "AT response:" prefix removed)
+	OUT="$(timeout 10 mipc_wan_cli --at_cmd_old "$1" 2>/dev/null | tr -d '\r' | sed 's/^AT response://')"
+}
+
+at_ok() { printf '%s\n' "$OUT" | grep -qx 'OK'; }
+
+do_info() {
+	local num smsc used total
+	at 'AT+CNUM'
+	num="$(printf '%s\n' "$OUT" | sed -n 's/^+CNUM: *"[^"]*","\([^"]*\)", *145.*/+\1/p; s/^+CNUM: *"[^"]*","\([^"]*\)", *1[0-9][0-9].*/\1/p' | head -n1)"
+	at 'AT+CSCA?'
+	smsc="$(printf '%s\n' "$OUT" | sed -n 's/^+CSCA: *"\([^"]*\)", *145.*/+\1/p; s/^+CSCA: *"\([^"]*\)".*/\1/p' | head -n1)"
+	at 'AT+CPMS?'
+	used="$(printf '%s\n' "$OUT" | sed -n 's/^+CPMS: *"[^"]*", *\([0-9]*\), *\([0-9]*\).*/\1/p' | head -n1)"
+	total="$(printf '%s\n' "$OUT" | sed -n 's/^+CPMS: *"[^"]*", *\([0-9]*\), *\([0-9]*\).*/\2/p' | head -n1)"
+	json_init
+	json_add_string number "$num"
+	json_add_string smsc "$smsc"
+	json_add_int used "${used:-0}"
+	json_add_int total "${total:-0}"
+	json_add_boolean can_send "$([ -x "$SMS_BIN" ] && echo 1 || echo 0)"
+	json_dump
+}
+
+do_list() {
+	local T idx stat pdu
+	at 'AT+CMGF=0'
+	at 'AT+CMGL=4'
+	T="$(mktemp)"
+	printf '%s\n' "$OUT" | awk '
+		/^\+CMGL:/ { sub(/^\+CMGL: */, ""); split($0, f, ","); idx = f[1]; st = f[2]; want = 1; next }
+		want && /^[0-9A-Fa-f]+$/ { print idx "\t" st "\t" $0; want = 0 }
+	' > "$T"
+	json_init
+	json_add_boolean ok "$(at_ok && echo 1 || echo 0)"
+	json_add_array messages
+	while IFS='	' read -r idx stat pdu; do
+		json_add_object
+		json_add_int index "$idx"
+		json_add_int stat "$stat"
+		json_add_string pdu "$pdu"
+		json_close_object
+	done < "$T"
+	json_close_array
+	rm -f "$T"
+	json_dump
+}
+
+do_delete() {
+	local idx
+	json_load "$1"
+	json_get_var idx index
+	json_init
+	case "$idx" in ''|*[!0-9]*) json_add_string error 'bad index'; json_dump; return ;; esac
+	at "AT+CMGD=$idx"
+	json_add_boolean ok "$(at_ok && echo 1 || echo 0)"
+	json_dump
+}
+
+do_send() {
+	local number text res ok
+	json_load "$1"
+	json_get_var number number
+	json_get_var text text
+	json_init
+	case "$number" in
+	+[0-9]*|[0-9]*) ;;
+	*) json_add_string error 'number: digits with optional leading +'; json_dump; return ;;
+	esac
+	case "${number#+}" in *[!0-9]*) json_add_string error 'number: digits only'; json_dump; return ;; esac
+	[ ${#number} -ge 3 ] && [ ${#number} -le 20 ] || { json_add_string error 'number: 3-20 digits'; json_dump; return; }
+	[ -n "$text" ] || { json_add_string error 'empty text'; json_dump; return; }
+	[ ${#text} -le 1530 ] || { json_add_string error 'text too long'; json_dump; return; }
+	[ -x "$SMS_BIN" ] || { json_add_string error "$SMS_BIN missing (stock binary, import from the stock rootfs)"; json_dump; return; }
+	res="$(timeout 60 "$SMS_BIN" sendSms "$number" "$text" 2>&1)"
+	case "$res" in *success*) ok=1 ;; *) ok=0 ;; esac
+	mkdir -p "${SENT%/*}"
+	json_add_int time "$(date +%s)"
+	json_add_string number "$number"
+	json_add_string text "$text"
+	json_add_boolean ok "$ok"
+	json_dump >> "$SENT"
+	tail -n "$SENT_MAX" "$SENT" > "$SENT.tmp" && mv "$SENT.tmp" "$SENT"
+	json_add_string output "$(printf '%s' "$res" | tail -n 3)"
+	json_dump
+}
+
+do_sent() { # each line was written by json_dump, so it is valid JSON
+	printf '{"sent":['
+	[ -s "$SENT" ] && sed '$!s/$/,/' "$SENT"
+	printf ']}\n'
+}
+
+case "$1" in
+list)
+	echo '{"info":{},"list":{},"delete":{"index":0},"send":{"number":"","text":""},"sent":{},"clear_sent":{}}'
+	;;
+call)
+	read -r input
+	lock "$LOCK" 2>/dev/null
+	case "$2" in
+	info) do_info ;;
+	list) do_list ;;
+	delete) do_delete "$input" ;;
+	send) do_send "$input" ;;
+	sent) do_sent ;;
+	clear_sent) rm -f "$SENT"; echo '{"ok":true}' ;;
+	*) echo '{"error":"unknown method"}' ;;
+	esac
+	lock -u "$LOCK" 2>/dev/null
+	;;
+esac

@@ -27,5 +27,18 @@
         "ethwan": true
       }
     }
+  },
+  "admin/services/sms": {
+    "title": "SMS",
+    "order": 30,
+    "action": {
+      "type": "view",
+      "path": "mt6890/sms"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-sms"
+      ]
+    }
   }
 }

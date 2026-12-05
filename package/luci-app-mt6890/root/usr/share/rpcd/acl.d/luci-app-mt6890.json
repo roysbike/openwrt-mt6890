@@ -26,5 +26,26 @@
         "ethwan"
       ]
     }
+  },
+  "luci-app-mt6890-sms": {
+    "description": "Read and send SMS",
+    "read": {
+      "ubus": {
+        "luci.sms": [
+          "info",
+          "list",
+          "sent"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.sms": [
+          "delete",
+          "send",
+          "clear_sent"
+        ]
+      }
+    }
   }
 }
