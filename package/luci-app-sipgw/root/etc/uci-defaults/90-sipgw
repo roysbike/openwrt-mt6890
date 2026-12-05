@@ -26,6 +26,17 @@ fill_secret() {
 . /lib/functions.sh
 config_load sipgw
 config_foreach fill_secret phone
+# configs from before the FXS section existed
+[ -n "$(uci -q get sipgw.fxs)" ] || {
+	uci set sipgw.fxs=fxs
+	uci set sipgw.fxs.enabled=0
+	uci set sipgw.fxs.ext=310
+	uci set sipgw.fxs.name='Analog phone'
+	uci set sipgw.fxs.region=ae
+	uci set sipgw.fxs.cid=fsk_etsi
+	uci set sipgw.fxs.digit_timeout=4
+}
+fill_secret fxs
 uci commit sipgw
 
 # asterisk is started by sipgw (after the config is generated)

@@ -1,14 +1,39 @@
 {
   "admin/services/sipgw": {
-    "title": "SIP Gateway",
+    "title": "Telephony",
     "order": 60,
     "action": {
-      "type": "view",
-      "path": "sipgw/config"
+      "type": "alias",
+      "path": "admin/services/sipgw/overview"
     },
     "depends": {
       "acl": [ "luci-app-sipgw" ],
       "uci": { "sipgw": true }
     }
+  },
+  "admin/services/sipgw/overview": {
+    "title": "Overview",
+    "order": 10,
+    "action": { "type": "view", "path": "sipgw/overview" }
+  },
+  "admin/services/sipgw/providers": {
+    "title": "Providers",
+    "order": 20,
+    "action": { "type": "view", "path": "sipgw/providers" }
+  },
+  "admin/services/sipgw/phones": {
+    "title": "Phones",
+    "order": 30,
+    "action": { "type": "view", "path": "sipgw/phones" }
+  },
+  "admin/services/sipgw/calls": {
+    "title": "Call routing",
+    "order": 40,
+    "action": { "type": "view", "path": "sipgw/calls" }
+  },
+  "admin/services/sipgw/settings": {
+    "title": "Settings",
+    "order": 50,
+    "action": { "type": "view", "path": "sipgw/settings" }
   }
 }

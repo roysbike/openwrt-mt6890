@@ -5,7 +5,10 @@
 #                               "registrations":[{name,server,status,expires}],
 #                               "endpoints":[{name,state,channels}],
 #                               "contacts":[{aor,uri,status,rtt}],
-#                               "calls":int}
+#                               "calls":int,
+#                               "fxs":{installed,running}}
+#   luci.sipgw call history -> {"lines":[str]} last 100 CDR rows (raw CSV,
+#                               parsed by the LuCI view; usegmtime=yes)
 # Read-only: only "asterisk -rx" show commands. POSIX sh / busybox ash.
 
 . /usr/share/libubox/jshn.sh
@@ -18,6 +21,7 @@ status() {
 	json_init
 	if ! pidof asterisk >/dev/null; then
 		json_add_boolean running 0
+		fxs_status
 		json_dump
 		return
 	fi
@@ -77,14 +81,34 @@ status() {
 
 	n="$(ax 'core show channels count' | awk '/active call/ {print $1; exit}')"
 	json_add_int calls "${n:-0}"
+	fxs_status
+	json_dump
+}
+
+fxs_status() {
+	json_add_object fxs
+	json_add_boolean installed "$([ -x /usr/sbin/sipgw-fxs ] && echo 1 || echo 0)"
+	json_add_boolean running "$(pidof sipgw-fxs >/dev/null && echo 1 || echo 0)"
+	json_add_boolean slic "$([ -e /dev/ql_slic ] && echo 1 || echo 0)"
+	json_close_object
+}
+
+history() {
+	local f=/var/log/asterisk/cdr-csv/Master.csv
+	json_init
+	json_add_array lines
+	[ -f "$f" ] && tail -n 100 "$f" > "$T"
+	while IFS= read -r l; do json_add_string "" "$l"; done < "$T"
+	json_close_array
 	json_dump
 }
 
 case "$1" in
-list) echo '{"status":{}}' ;;
+list) echo '{"status":{},"history":{}}' ;;
 call)
 	case "$2" in
 	status) status ;;
+	history) : > "$T"; history ;;
 	*) echo '{"error":"unknown method"}' ;;
 	esac
 	;;

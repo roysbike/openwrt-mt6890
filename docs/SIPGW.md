@@ -1,6 +1,7 @@
 # luci-app-sipgw — SIP gateway for the DWR-2000M port
 
-Asterisk 20 PBX on the router with a LuCI page (**Services → SIP Gateway**):
+Asterisk 20 PBX on the router with a LuCI section (**Services → Telephony**, tabs Overview / Providers /
+Phones / Call routing / Settings):
 LAN softphones register to the router, calls go out through SIP providers
 (trunks) chosen by number prefix. Built and tested on a DWR-2000M A3 running
 this port (v3.2.3) on a du (UAE) data SIM behind CGNAT.
@@ -26,9 +27,16 @@ softphone (LAN) ──UDP/TLS──▶ Asterisk (router) ──TLS + SRTP──�
 | `root/etc/init.d/sipgw` | procd service without a daemon: regenerates on start/reload, starts Asterisk or reloads `res_pjsip` + dialplan |
 | `root/etc/uci-defaults/90-sipgw` | backs up stock Asterisk configs to `/etc/asterisk/sipgw-orig/`, makes a self-signed EC key for the LAN TLS listener, fills empty phone secrets with random ones |
 | `root/usr/libexec/rpcd/luci.sipgw` | `status` method: registrations, endpoints, contacts, active calls (read-only `asterisk -rx`) |
-| `htdocs/.../view/sipgw/config.js` | LuCI page: status (polled every 5 s), General, SIP providers, Phones, Outgoing routes |
+| `htdocs/.../view/sipgw/common.js` | shared: provider presets, status badges, phone list, `simulate()` (mirror of the generated dialplan), CDR parsing |
+| `htdocs/.../view/sipgw/overview.js` | status, providers, phones online, "where does a number go?", recent calls (CDR), softphone hints |
+| `htdocs/.../view/sipgw/providers.js` | trunks with presets (Zadarma / Novofon / other) that fill server, port, TLS, SRTP, codecs |
+| `htdocs/.../view/sipgw/phones.js` | SIP phones (auto number + random password, "How to connect" dialog) and the analog phone (FXS) |
+| `htdocs/.../view/sipgw/calls.js` | outgoing routes in plain words, incoming calls (which phones ring per provider), number check |
+| `htdocs/.../view/sipgw/settings.js` | on/off, ports, TLS checks |
 
-Dependencies (Makefile): `asterisk asterisk-pjsip asterisk-res-srtp asterisk-res-rtp-asterisk asterisk-codec-{alaw,ulaw,g722,opus,gsm} asterisk-bridge-simple asterisk-res-timing-pthread asterisk-app-stack ca-bundle openssl-util rpcd`.
+Dependencies (Makefile): `asterisk asterisk-pjsip asterisk-res-srtp asterisk-res-rtp-asterisk asterisk-codec-{alaw,ulaw,g722,opus,gsm} asterisk-bridge-simple asterisk-res-timing-pthread asterisk-app-stack asterisk-cdr asterisk-cdr-csv ca-bundle openssl-util rpcd`.
+Call history: `cdr_csv` → `/var/log/asterisk/cdr-csv/Master.csv` (RAM, lost on reboot), `cdr.conf` generated with
+unanswered/congestion logging; rpcd `luci.sipgw history` returns the last 100 rows.
 All come from the official `aarch64_cortex-a53` 24.10 telephony feed. About 10 MB of overlay.
 
 ## Configuration reference (`/etc/config/sipgw`)
@@ -44,10 +52,16 @@ All come from the official `aarch64_cortex-a53` 24.10 telephony feed. About 10 M
 | `echo_ext` | `*43` | echo test |
 
 ### `phone` (anonymous)
-`ext` (2–6 digits), `name`, `secret` (≥ 8 chars), `srtp` = `none` (default) / `optimistic` / `required`.
+`enabled` (1), `ext` (2–6 digits), `name`, `secret` (≥ 8 chars), `srtp` = `none` (default) / `optimistic` / `required`.
+
+### `fxs` (named `fxs`) — analog phone on the RJ11 port
+`enabled` (0), `ext` (310), `name`, `secret` (random), `region` (`ae`/`ru`/`eu`/`us`: tones and ring cadence),
+`cid` (`fsk_etsi`/`fsk_bellcore`/`dtmf`/`off`), `digit_timeout` (s), `gain_rx`/`gain_tx` (dB), `flash_min`/`flash_max` (ms),
+`hotline`. When enabled the generator adds extension `ext` (A-law/µ-law only) exactly like a SIP phone; the FXS
+bridge `sipgw-fxs` (to be written: `libqlslic` for hook/ring/tones/CID/DTMF, PCM to the SLIC) registers on it like an ATA.
 
 ### `trunk` (named — the section name is the provider id used by routes)
-`enabled`, `label`, `host`, `port` (5061), `transport` (`tls`/`udp`), `username`, `secret`,
+`enabled`, `type` (preset: `zadarma`/`novofon`/`custom`), `label`, `host`, `port` (5061), `transport` (`tls`/`udp`), `username`, `secret`,
 `from_domain`, `outbound_proxy`, `srtp` = `required` (default) / `optimistic` / `none`,
 `codec` (list), `ring` (list of extensions; empty = all phones).
 
@@ -138,10 +152,11 @@ opkg update
 opkg install asterisk asterisk-pjsip asterisk-res-srtp asterisk-res-rtp-asterisk \
   asterisk-codec-alaw asterisk-codec-ulaw asterisk-codec-opus asterisk-codec-g722 \
   asterisk-codec-gsm asterisk-bridge-simple asterisk-res-timing-pthread \
-  asterisk-format-wav asterisk-format-gsm asterisk-app-stack ca-bundle
-# from this repo:
-tar -C package/luci-app-sipgw/root -cz . | ssh root@router 'tar -xz -C /'
-tar -C package/luci-app-sipgw/htdocs -cz . | ssh root@router 'tar -xz -C /www'
+  asterisk-format-wav asterisk-format-gsm asterisk-app-stack asterisk-cdr asterisk-cdr-csv ca-bundle
+# from this repo. Never pack "." into "tar -x -C /": the "." entry rewrites the owner
+# and mode of / (it did once: / and /usr ended up uid 1000, mode 775).
+tar -C package/luci-app-sipgw/root -cz --owner=0 --group=0 --mode=go-w etc usr | ssh root@router 'tar -xz -C /'
+tar -C package/luci-app-sipgw/htdocs -cz --owner=0 --group=0 --mode=go-w luci-static | ssh root@router 'tar -xz -C /www'
 ssh root@router 'sh /etc/uci-defaults/90-sipgw && rm /etc/uci-defaults/90-sipgw;
   /etc/init.d/rpcd restart; rm -f /tmp/luci-indexcache*; /etc/init.d/sipgw start'
 ```

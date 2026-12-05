@@ -23,6 +23,7 @@ apply() {
 		# config changed: pjsip + dialplan reload (keeps calls up)
 		asterisk -rx "module reload res_pjsip.so" >/dev/null 2>&1
 		asterisk -rx "dialplan reload" >/dev/null 2>&1
+		asterisk -rx "module reload cdr" >/dev/null 2>&1
 	fi
 }
 

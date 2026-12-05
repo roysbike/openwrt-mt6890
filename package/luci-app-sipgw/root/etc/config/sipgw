@@ -23,8 +23,28 @@ config phone
 	option srtp 'none'
 	option secret ''
 
+# Analog phone on the FXS (RJ11) port, served by the sipgw-fxs bridge.
+config fxs 'fxs'
+	option enabled '0'
+	option ext '310'
+	option name 'Analog phone'
+	option secret ''
+	# dial/busy/ringback tones and ring cadence
+	option region 'ae'
+	# caller ID: off | fsk_etsi | fsk_bellcore | dtmf
+	option cid 'fsk_etsi'
+	# seconds after the last digit before dialling (# dials at once)
+	option digit_timeout '4'
+	option gain_rx '0'
+	option gain_tx '0'
+	option flash_min '100'
+	option flash_max '600'
+	# number dialled as soon as the handset is lifted (empty = dial tone)
+	option hotline ''
+
 config trunk 'novofon'
 	option enabled '0'
+	option type 'novofon'
 	option label 'Novofon'
 	option host 'sip.novofon.ru'
 	option port '5061'
@@ -38,8 +58,9 @@ config trunk 'novofon'
 
 config trunk 'zadarma'
 	option enabled '0'
+	option type 'zadarma'
 	option label 'Zadarma'
-	option host 'sip.zadarma.com'
+	option host 'pbx.zadarma.com'
 	option port '5061'
 	option transport 'tls'
 	option username ''
