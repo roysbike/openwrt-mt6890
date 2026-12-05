@@ -8,5 +8,23 @@
         ]
       }
     }
+  },
+  "luci-app-mt6890-ethwan": {
+    "description": "Grant access to the Ethernet WAN settings",
+    "read": {
+      "ubus": {
+        "network.interface": [
+          "dump"
+        ]
+      },
+      "uci": [
+        "ethwan"
+      ]
+    },
+    "write": {
+      "uci": [
+        "ethwan"
+      ]
+    }
   }
 }

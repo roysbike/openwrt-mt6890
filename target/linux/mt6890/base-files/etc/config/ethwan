@@ -1,0 +1,14 @@
+
+# Ethernet WAN on the second LAN port (switch port 1 = eth0.2), like the
+# stock "LAN/WAN" switch. Applied by /etc/init.d/mt6890-ethwan on
+# "Save & Apply" (LuCI: Network > Ethernet WAN).
+#   mode     lan      - port is a normal LAN port (default)
+#            failover - port is an internet uplink, mwan3 fails over
+#   primary  ethwan   - cable first, 5G as backup (default)
+#            wan      - 5G first, cable as backup
+# Uplink protocol (DHCP by default, static, PPPoE) is set on the normal
+# interface page: Network > Interfaces > ethwan.
+config ethwan 'main'
+	option mode 'lan'
+	option primary 'ethwan'
+	option device 'eth0.2'

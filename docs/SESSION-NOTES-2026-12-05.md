@@ -16,12 +16,36 @@ Personal identifiers (IMEI, numbers, SIP logins) are deliberately left out.
 
 ### Port bugs found
 - `mipc_wan_cli --at_cmd` always prints `Failed to execute`; only `--at_cmd_old` works.
-  `/etc/init.d/mt6890-simswitch` uses `--at_cmd`, so SIM switching very likely does nothing.
+  `/etc/init.d/mt6890-simswitch` used `--at_cmd`, so SIM switching did nothing. **Fixed in the fork.**
 - LuCI cellular page maps AcT 13 to "NR-SA"; 3GPP 27.007: 13 = E-UTRA-NR dual connectivity (NSA), 11 = NR (SA).
 - `scripts/import-stock.sh` and the `include/image.mk` patch are referenced by the docs/tests but not in the repo,
   so the image cannot be built from git alone.
 - After flashing, `mt6890-bootctl status` showed `b_success=00 armed=yes` — the slot was never confirmed
   (`mt6890-bootctl confirm`); a bad boot falls back to slot A (stock).
+
+## 1a. Ports and extras (hardware survey)
+
+| Block | Finding | State |
+|---|---|---|
+| Ethernet | MT7531 switch, CPU port 5; VLAN 1..4 = switch ports 0..3 (`eth0.1`..`eth0.4`), stock bridges only `eth0.1 eth0.2` (2 physical LAN ports). `eth1` (SGMII) has no link | works |
+| SIM | one external slot (usim0, mux A). Stock UI hid "External SIM / 4G eSIM / 5G eSIM". **usim1 probed with `AT+ESIMMAP=2`: `+CME ERROR: 10`, `+ESIMS: 0` — no eSIM on usim1.** usim0 mux B (slot 2) needs `/sys/devices/platform/simcards/device`, but `CONFIG_MTK_SIMCARDS` is not set in the vendor kernel, so it is not reachable; the DT GPIO numbers are from the EVB and were not driven | external SIM only |
+| Type-C | MTU3 dual role (`usb_otg_iddig` gpio-52, `cmode` 1 = device now; stock `switch_otg_daemon` wrote 1/2/3). Kernel: gadget RNDIS/ACM/mass-storage/FFS/HID (no ECM/NCM), host xHCI + `USB_STORAGE` (no usbnet, no usb-serial) | unused; USB stick/SSD via OTG planned |
+| FXS | see §2 | |
+| GNSS | integrated (`gps@18C00000`, `/dev/gpsdl0`), stock daemon `mnld` not ported | unused |
+| Buttons | RESTORE gpio-18, WPS gpio-19 on `gpio-keys` with codes `KEY_5`/`KEY_6`; no `button-hotplug` for this kernel | likely inert, left as is |
+| Bluetooth | `btmtk_uart` loaded, no `hci` device | not fitted |
+| I2C sensors / LCD / touch | EVB devicetree names | not fitted |
+
+Containers: `CONFIG_NAMESPACES` and `CONFIG_SECCOMP` are not set and there is 630 MB RAM, so Docker/LXC
+cannot run on the vendor kernel (MikoPBX etc. are out).
+
+### Ethernet WAN with 5G failover (fork)
+`/etc/config/ethwan` (`mode lan|failover`, `primary ethwan|wan`, `device eth0.2`), applied by
+`/etc/init.d/mt6890-ethwan` (START=18, reload trigger) — LuCI **Network → Ethernet WAN**.
+`failover` takes the port out of `br-lan`, creates `network.ethwan` (DHCP, metric 10; wan gets metric 20),
+adds it to the `wan` zone and sets mwan3 `default_rule_v4`/`https` to `ethwan_wan` (or `wan_ethwan`).
+`lan` puts the port back and disables `ethwan`. Tested on the router without a cable in the port
+(5G stayed online through mwan3) and reverted.
 
 ## 2. Phone port (FXS) and cellular voice
 
@@ -67,7 +91,7 @@ Done — see [SIPGW.md](SIPGW.md). Outgoing SIP-TLS through du works (TLS 1.3 to
   2. add the `include/image.mk` patch (skip kernel-image check when `KERNEL :=` is empty);
   3. workflow: checkout → OpenWrt v24.10.8 + feeds → copy `target/` + `package/` → import → build →
      `scripts/verify-image.py` → artefacts. Start with package-only (`.ipk`) builds.
-- Also pending: fix `--at_cmd` → `--at_cmd_old` in `mt6890-simswitch`; Novofon via Russian VPN.
+- Also pending: Novofon via Russian VPN; USB storage on Type-C (OTG host mode).
 
 ## 5. How the stock slot was read (read-only)
 

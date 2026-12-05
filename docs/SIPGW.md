@@ -51,7 +51,7 @@ All come from the official `aarch64_cortex-a53` 24.10 telephony feed. About 10 M
 `from_domain`, `outbound_proxy`, `srtp` = `required` (default) / `optimistic` / `none`,
 `codec` (list), `ring` (list of extensions; empty = all phones).
 
-Generated per trunk: registration (`line=yes`, `expiration=120`), auth, AOR (`qualify_frequency=30`),
+Generated per trunk: registration (`line=yes`, `expiration=120`, retries forever), auth, AOR (`qualify_frequency=30`),
 endpoint (`direct_media=no`, `rtp_symmetric`, `force_rport`, `rewrite_contact`), identify (`match=host`).
 Global `keep_alive_interval=20` keeps the TLS connection open through CGNAT, which is what lets
 inbound calls arrive.
@@ -114,6 +114,7 @@ Tested: **Telephone 1.6 (macOS)** — no SRTP support, see below.
 | Inbound never rings the Mac, client answers `488` | optimistic SRTP adds `a=crypto` to an `RTP/AVP` offer; Telephone rejects it | phones default `srtp=none` |
 | Every outgoing call `603 Decline`, log: *No application 'Gosub'* | `app_stack` is a separate package | depend on `asterisk-app-stack` |
 | Zadarma `488 SRTP required` | trunk offered `RTP/AVP`+crypto | trunks default `srtp=required` (`RTP/SAVP`) |
+| Both trunks stuck `Rejected` after the 5G link dropped (new CGNAT IP) | default `auth_rejection_permanent=yes`, one 401 stops retrying | `auth_rejection_permanent=no`, `max_retries=100000`, forbidden/fatal retry 120 s |
 | Call connects, silence both ways | one Zadarma media relay sent no RTP (conntrack `[UNREPLIED]`, other LAN devices too); next call used another relay and worked. Firewall dropped nothing | none needed; redial |
 
 Debugging recipe (never leave it on — it logs SDES keys):

@@ -7,7 +7,25 @@
       "path": "mt6890/status"
     },
     "depends": {
-      "acl": [ "luci-app-mt6890" ]
+      "acl": [
+        "luci-app-mt6890"
+      ]
+    }
+  },
+  "admin/network/ethwan": {
+    "title": "Ethernet WAN",
+    "order": 25,
+    "action": {
+      "type": "view",
+      "path": "mt6890/ethwan"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-ethwan"
+      ],
+      "uci": {
+        "ethwan": true
+      }
     }
   }
 }

@@ -1,0 +1,158 @@
+#!/bin/sh /etc/rc.common
+# Ethernet WAN with 5G failover (fork addition, not in stock as such).
+# Stock had a LAN/WAN mode for eth0.2 (network.wan.mode 'LAN'). Here
+# /etc/config/ethwan selects it; this script rewrites network, firewall
+# and mwan3 to match and reloads them. Only sections/options it owns are
+# touched (network.ethwan, mwan3 ethwan* and the default rules), and
+# nothing is committed when everything already matches.
+#   lan      : <device> in br-lan, network.ethwan disabled,
+#              mwan3 ethwan disabled, default rules -> balanced (stock)
+#   failover : <device> out of br-lan, network.ethwan (dhcp unless the
+#              user chose another proto) metric 10, wan metric 20,
+#              ethwan in the wan firewall zone, mwan3 policy
+#              ethwan_wan (or wan_ethwan when primary=wan) for all traffic
+# POSIX sh (busybox ash). Runs before firewall/mwan3/network at boot.
+START=18
+USE_PROCD=1
+
+CHANGED=
+
+set_opt() { # <config.section.option> <value>
+	[ "$(uci -q get "$1")" = "$2" ] && return 0
+	uci set "$1=$2" && CHANGED=1
+}
+
+has_list() { # <config.section.option> <value>
+	uci -q get "$1" | tr ' ' '\n' | grep -qx "$2"
+}
+
+add_list() {
+	has_list "$1" "$2" && return 0
+	uci add_list "$1=$2" && CHANGED=1
+}
+
+del_list() {
+	has_list "$1" "$2" || return 0
+	uci del_list "$1=$2" && CHANGED=1
+}
+
+ensure_section() { # <config> <name> <type>
+	[ "$(uci -q get "$1.$2")" = "$3" ] && return 0
+	uci set "$1.$2=$3" && CHANGED=1
+}
+
+lan_bridge() { # prints the uci section of the br-lan device
+	local i=0 n
+	while n="$(uci -q get "network.@device[$i].name")"; do
+		[ "$n" = br-lan ] && { echo "network.@device[$i]"; return 0; }
+		i=$((i + 1))
+	done
+	return 1
+}
+
+wan_zone() {
+	local i=0 n
+	while n="$(uci -q get "firewall.@zone[$i].name")"; do
+		[ "$n" = wan ] && { echo "firewall.@zone[$i]"; return 0; }
+		i=$((i + 1))
+	done
+	return 1
+}
+
+mwan3_cfg() { # <primary> ; creates ethwan interface, members and policies
+	local track
+	ensure_section mwan3 ethwan interface
+	set_opt mwan3.ethwan.family ipv4
+	set_opt mwan3.ethwan.reliability 1
+	[ -n "$(uci -q get mwan3.ethwan.track_ip)" ] || {
+		for track in 1.1.1.1 8.8.8.8 9.9.9.9; do
+			uci add_list mwan3.ethwan.track_ip=$track
+		done
+		CHANGED=1
+	}
+	ensure_section mwan3 ethwan_m1_w3 member
+	set_opt mwan3.ethwan_m1_w3.interface ethwan
+	set_opt mwan3.ethwan_m1_w3.metric 1
+	set_opt mwan3.ethwan_m1_w3.weight 3
+	ensure_section mwan3 ethwan_m2_w3 member
+	set_opt mwan3.ethwan_m2_w3.interface ethwan
+	set_opt mwan3.ethwan_m2_w3.metric 2
+	set_opt mwan3.ethwan_m2_w3.weight 3
+	ensure_section mwan3 wan_m1_w3 member
+	set_opt mwan3.wan_m1_w3.interface wan
+	set_opt mwan3.wan_m1_w3.metric 1
+	set_opt mwan3.wan_m1_w3.weight 3
+	ensure_section mwan3 wan_m2_w3 member
+	set_opt mwan3.wan_m2_w3.interface wan
+	set_opt mwan3.wan_m2_w3.metric 2
+	set_opt mwan3.wan_m2_w3.weight 3
+	ensure_section mwan3 ethwan_wan policy
+	add_list mwan3.ethwan_wan.use_member ethwan_m1_w3
+	add_list mwan3.ethwan_wan.use_member wan_m2_w3
+	ensure_section mwan3 wan_ethwan policy
+	add_list mwan3.wan_ethwan.use_member wan_m1_w3
+	add_list mwan3.wan_ethwan.use_member ethwan_m2_w3
+}
+
+set_rules() { # <policy>
+	local r
+	for r in default_rule_v4 https; do
+		[ -n "$(uci -q get mwan3.$r)" ] && set_opt mwan3.$r.use_policy "$1"
+	done
+}
+
+apply() { # [reload]
+	local mode primary dev br zone policy
+	mode="$(uci -q get ethwan.main.mode)"
+	primary="$(uci -q get ethwan.main.primary)"
+	dev="$(uci -q get ethwan.main.device)"
+	[ -n "$dev" ] || dev=eth0.2
+	case "$dev" in eth0.[2-4]) ;; *)
+		logger -t mt6890-ethwan "refusing device '$dev' (only eth0.2-eth0.4)"; return 1 ;;
+	esac
+	br="$(lan_bridge)" || { logger -t mt6890-ethwan "no br-lan device section"; return 1; }
+	zone="$(wan_zone)"
+
+	case "$mode" in
+	failover)
+		del_list "$br.ports" "$dev"
+		ensure_section network ethwan interface
+		[ -n "$(uci -q get network.ethwan.proto)" ] || set_opt network.ethwan.proto dhcp
+		set_opt network.ethwan.device "$dev"
+		set_opt network.ethwan.metric 10
+		set_opt network.ethwan.disabled 0
+		[ -n "$(uci -q get network.wan.metric)" ] || set_opt network.wan.metric 20
+		[ -n "$zone" ] && add_list "$zone.network" ethwan
+		if [ -x /etc/init.d/mwan3 ]; then
+			mwan3_cfg
+			set_opt mwan3.ethwan.enabled 1
+			policy=ethwan_wan
+			[ "$primary" = wan ] && policy=wan_ethwan
+			set_rules "$policy"
+		fi
+		;;
+	*)
+		add_list "$br.ports" "$dev"
+		[ -n "$(uci -q get network.ethwan)" ] && set_opt network.ethwan.disabled 1
+		if [ -n "$(uci -q get mwan3.ethwan)" ]; then
+			set_opt mwan3.ethwan.enabled 0
+			set_rules balanced
+		fi
+		;;
+	esac
+
+	[ -n "$CHANGED" ] || return 0
+	logger -t mt6890-ethwan "mode=${mode:-lan} primary=${primary:-ethwan} device=$dev: config updated"
+	uci commit network
+	uci commit firewall
+	[ -f /etc/config/mwan3 ] && uci commit mwan3
+	[ "$1" = reload ] || return 0
+	/etc/init.d/network reload
+	/etc/init.d/firewall reload >/dev/null 2>&1
+	[ -x /etc/init.d/mwan3 ] && /etc/init.d/mwan3 enabled && /etc/init.d/mwan3 restart >/dev/null 2>&1
+	return 0
+}
+
+start_service() { apply; }
+reload_service() { apply reload; }
+service_triggers() { procd_add_reload_trigger ethwan; }
