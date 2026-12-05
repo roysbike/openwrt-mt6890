@@ -1,0 +1,14 @@
+{
+  "admin/services/sipgw": {
+    "title": "SIP Gateway",
+    "order": 60,
+    "action": {
+      "type": "view",
+      "path": "sipgw/config"
+    },
+    "depends": {
+      "acl": [ "luci-app-sipgw" ],
+      "uci": { "sipgw": true }
+    }
+  }
+}

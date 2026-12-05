@@ -1,0 +1,58 @@
+
+config general 'general'
+	option enabled '1'
+	option udp_port '5060'
+	option tls_port '5061'
+	# verify provider TLS certificates against /etc/ssl/certs (ca-bundle)
+	option tls_verify '1'
+	# 11-digit numbers starting with 8 are Russian national format: 8XXX -> 7XXX
+	option ru_8_prefix '1'
+	option echo_ext '*43'
+
+config phone
+	option ext '100'
+	option name 'Phone 100'
+	option srtp 'required'
+	option secret ''
+
+config phone
+	option ext '101'
+	option name 'Phone 101'
+	option srtp 'required'
+	option secret ''
+
+config trunk 'novofon'
+	option enabled '0'
+	option label 'Novofon'
+	option host 'sip.novofon.ru'
+	option port '5061'
+	option transport 'tls'
+	option username ''
+	option secret ''
+	option from_domain 'sip.novofon.ru'
+	option srtp 'optimistic'
+	list codec 'alaw'
+	list codec 'ulaw'
+
+config trunk 'zadarma'
+	option enabled '0'
+	option label 'Zadarma'
+	option host 'sip.zadarma.com'
+	option port '5061'
+	option transport 'tls'
+	option username ''
+	option secret ''
+	option srtp 'optimistic'
+	list codec 'alaw'
+	list codec 'ulaw'
+
+config route
+	option name 'Russia +7'
+	option prefix '7'
+	option trunk 'novofon'
+	option fallback 'zadarma'
+
+config route
+	option name 'Everything else'
+	option prefix ''
+	option trunk 'zadarma'

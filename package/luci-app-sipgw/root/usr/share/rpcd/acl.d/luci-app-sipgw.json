@@ -1,0 +1,14 @@
+{
+  "luci-app-sipgw": {
+    "description": "Grant access to the SIP gateway (Asterisk) settings and status",
+    "read": {
+      "ubus": {
+        "luci.sipgw": [ "status" ]
+      },
+      "uci": [ "sipgw" ]
+    },
+    "write": {
+      "uci": [ "sipgw" ]
+    }
+  }
+}

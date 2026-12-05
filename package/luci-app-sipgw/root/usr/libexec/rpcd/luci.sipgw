@@ -1,0 +1,91 @@
+#!/bin/sh
+# rpcd exec plugin for luci-app-sipgw.
+#   luci.sipgw list         -> {"status":{}}
+#   luci.sipgw call status  -> {"running":bool,"version":str,
+#                               "registrations":[{name,server,status,expires}],
+#                               "endpoints":[{name,state,channels}],
+#                               "contacts":[{aor,uri,status,rtt}],
+#                               "calls":int}
+# Read-only: only "asterisk -rx" show commands. POSIX sh / busybox ash.
+
+. /usr/share/libubox/jshn.sh
+
+ax() { timeout 5 asterisk -rx "$1" 2>/dev/null; }
+T="$(mktemp /tmp/luci.sipgw.XXXXXX)"
+trap 'rm -f "$T"' EXIT
+
+status() {
+	json_init
+	if ! pidof asterisk >/dev/null; then
+		json_add_boolean running 0
+		json_dump
+		return
+	fi
+	json_add_boolean running 1
+	json_add_string version "$(ax 'core show version' | awk '{print $2; exit}')"
+
+	json_add_array registrations
+	ax 'pjsip show registrations' | awk '
+		/^ *trunk-.*\/sip:/ {
+			split($1, a, "/"); name=a[1]; sub(/^trunk-/, "", name)
+			srv=substr($1, length(a[1]) + 2)
+			st=$3; exp=""
+			if (match($0, /\(exp\. [0-9]+s\)/)) exp=substr($0, RSTART+6, RLENGTH-8)
+			print name "\t" srv "\t" st "\t" exp
+		}' > "$T"
+	while IFS="$(printf '\t')" read -r n s st e; do
+		json_add_object
+		json_add_string name "$n"
+		json_add_string server "$s"
+		json_add_string status "$st"
+		json_add_string expires "$e"
+		json_close_object
+	done < "$T"
+	json_close_array
+
+	json_add_array endpoints
+	ax 'pjsip show endpoints' | awk '
+		/^ Endpoint: / && $2 !~ /^</ {
+			split($2, a, "/"); name=a[1]; ch=$(NF-2) "/" $NF; st=""
+			for (i=3; i<=NF-3; i++) st=st (st=="" ? "" : " ") $i
+			print name "\t" st "\t" ch
+		}' > "$T"
+	while IFS="$(printf '\t')" read -r n st ch; do
+		json_add_object
+		json_add_string name "$n"
+		json_add_string state "$st"
+		json_add_string channels "$ch"
+		json_close_object
+	done < "$T"
+	json_close_array
+
+	json_add_array contacts
+	ax 'pjsip show contacts' | awk '
+		/^  Contact: / && $2 !~ /^</ {
+			split($2, a, "/"); aor=a[1]; uri=substr($2, length(aor) + 2)
+			print aor "\t" uri "\t" $4 "\t" $5
+		}' > "$T"
+	while IFS="$(printf '\t')" read -r a u st r; do
+		json_add_object
+		json_add_string aor "$a"
+		json_add_string uri "$u"
+		json_add_string status "$st"
+		json_add_string rtt "$r"
+		json_close_object
+	done < "$T"
+	json_close_array
+
+	n="$(ax 'core show channels count' | awk '/active call/ {print $1; exit}')"
+	json_add_int calls "${n:-0}"
+	json_dump
+}
+
+case "$1" in
+list) echo '{"status":{}}' ;;
+call)
+	case "$2" in
+	status) status ;;
+	*) echo '{"error":"unknown method"}' ;;
+	esac
+	;;
+esac
