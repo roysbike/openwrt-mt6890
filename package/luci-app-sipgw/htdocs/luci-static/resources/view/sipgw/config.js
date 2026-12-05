@@ -145,11 +145,12 @@ return view.extend({
 			_('Optional, e.g. sip-4.novofon.ru for multi-channel lines.'));
 		o.datatype = 'hostname';
 		o.modalonly = true;
-		o = s.option(form.ListValue, 'srtp', _('Media encryption'));
-		o.value('optimistic', _('SRTP if offered by the provider'));
-		o.value('required', _('SRTP required'));
+		o = s.option(form.ListValue, 'srtp', _('Media encryption'),
+			_('Zadarma/Novofon over TLS answer "488 SRTP required" unless SRTP is required here.'));
+		o.value('required', _('SRTP required (RTP/SAVP)'));
+		o.value('optimistic', _('SRTP if accepted (RTP/AVP + crypto)'));
 		o.value('none', _('None'));
-		o.default = 'optimistic';
+		o.default = 'required';
 		o.modalonly = true;
 		o = s.option(form.MultiValue, 'codec', _('Codecs'));
 		[ 'alaw', 'ulaw', 'g722', 'opus', 'gsm' ].forEach(function(c) { o.value(c); });

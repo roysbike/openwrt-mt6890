@@ -158,7 +158,7 @@ add_trunk() {
 	config_get user "$s" username
 	config_get secret "$s" secret
 	config_get fdom "$s" from_domain
-	config_get srtp "$s" srtp optimistic
+	config_get srtp "$s" srtp required
 	config_get proxy "$s" outbound_proxy
 	config_get codecs "$s" codec "alaw ulaw"
 	config_get ring "$s" ring
