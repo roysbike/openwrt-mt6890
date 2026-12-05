@@ -29,9 +29,9 @@ status() {
 		/^ *trunk-.*\/sip:/ {
 			split($1, a, "/"); name=a[1]; sub(/^trunk-/, "", name)
 			srv=substr($1, length(a[1]) + 2)
-			st=$3; exp=""
-			if (match($0, /\(exp\. [0-9]+s\)/)) exp=substr($0, RSTART+6, RLENGTH-8)
-			print name "\t" srv "\t" st "\t" exp
+			st=$3; ex=""
+			if (match($0, /\(exp\. [0-9]+s\)/)) ex=substr($0, RSTART+6, RLENGTH-8)
+			print name "\t" srv "\t" st "\t" ex
 		}' > "$T"
 	while IFS="$(printf '\t')" read -r n s st e; do
 		json_add_object
