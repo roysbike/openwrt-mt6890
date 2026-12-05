@@ -1,10 +1,10 @@
 #!/bin/sh
-# Host test (v3.2.0 D5): target/linux/mt6890/base-files/etc/init.d/
-# mt6890-simswitch = stock etc/init.d/sim_switch (S99, STOP=01,
-# start_service only): three defaultsim branches, each one sysfs line +
-# AT+ESIMMAP=1|1|2, AT+CFUN=0, sleep 1 + AT+CFUN=1, AT+CFUN=1 (verbatim);
-# any other value (or no /etc/config/sim) is a no-op, as in stock. Every
-# mipc_wan_cli call must go through the 8 s probe() watchdog.
+# Host test: target/linux/mt6890/base-files/etc/init.d/mt6890-simswitch
+# (port of stock etc/init.d/sim_switch, S99, STOP=01). Fork behaviour:
+# AT over --at_cmd_old; AT+ESIMMAP? first, and only when the map differs
+# AT+ESIMMAP=<n>, AT+CFUN=0, sleep 1, AT+CFUN=1; slot 2 needs the mux
+# sysfs (absent in the vendor kernel) and is skipped without it; any other
+# value is a no-op. Every mipc_wan_cli call goes through the 8 s probe().
 # The modem is the shared tests/mock-mipc_wan_cli (argv in MOCK_MIPC_LOG);
 # sleep/uci/logger stubs on a private PATH (the 8 s probe window runs at
 # MOCK_SLEEP_REAL seconds). POSIX sh; no root, no network.
@@ -84,32 +84,45 @@ check "S1: default config /etc/config/sim shipped" [ -f "$CONF" ]
 check "S1: config is the stock one (section sim_switch, defaultsim 1)" \
 	grep -q "^config sim 'sim_switch'\$" "$CONF" && \
 	grep -q "^\t*option defaultsim '1'\$" "$CONF"
-check "S1: mock answers --at_cmd with OK" \
-	eq "$("$T/bin/mipc_wan_cli" --at_cmd AT+CFUN=1)" "OK"
+check "S1: mock answers --at_cmd_old ESIMMAP?" \
+	has /dev/stdin "+ESIMMAP: 1" <<EOF3
+$("$T/bin/mipc_wan_cli" --at_cmd_old "AT+ESIMMAP?")
+EOF3
 
-# --- S2. defaultsim=1: USIM0 A, ESIMMAP=1 ---
+# --- S2. defaultsim=1 while the modem already maps usim0: no radio cycle ---
+MOCK_MIPC_ESIMMAP=1; export MOCK_MIPC_ESIMMAP
 run_init 1
-check "S2 (sim=1): rc 0" [ "$rc" -eq 0 ]
+check "S2 (sim=1, map 1): rc 0" [ "$rc" -eq 0 ]
 check "S2 (sim=1): sysfs line 'USIM0 A ON,USIM1 A OFF'" eq "$(cat "$T/sysfs")" "USIM0 A ON,USIM1 A OFF"
-check "S2 (sim=1): AT seq ESIMMAP=1, CFUN=0, CFUN=1, CFUN=1" \
-	eq "$(at_seq)" "AT+ESIMMAP=1 AT+CFUN=0 AT+CFUN=1 AT+CFUN=1 "
-check "S2 (sim=1): sleep 1 between CFUN=0 and CFUN=1 (stock)" grep -qx 1 "$MOCK_SLEEP_LOG"
+check "S2 (sim=1, map 1): only the ESIMMAP? query, no CFUN" eq "$(at_seq)" "AT+ESIMMAP? "
+check "S2: uses --at_cmd_old (--at_cmd is broken on the port)" \
+	eq "$(grep -c -- '--at_cmd |' "$MOCK_MIPC_LOG" || true)" 0
 check "S2 (sim=1): exactly one uci get" [ "$(uci_gets)" -eq 1 ]
 
-# --- S3. defaultsim=2: USIM0 B, ESIMMAP=1 ---
-run_init 2
-check "S3 (sim=2): rc 0" [ "$rc" -eq 0 ]
-check "S3 (sim=2): sysfs line 'USIM0 B ON,USIM1  A OFF' (stock double space)" \
-	eq "$(cat "$T/sysfs")" "USIM0 B ON,USIM1  A OFF"
-check "S3 (sim=2): AT seq ESIMMAP=1, CFUN=0, CFUN=1, CFUN=1" \
-	eq "$(at_seq)" "AT+ESIMMAP=1 AT+CFUN=0 AT+CFUN=1 AT+CFUN=1 "
+# --- S3. defaultsim=1 while usim1 is mapped: switch + radio cycle ---
+MOCK_MIPC_ESIMMAP=2
+run_init 1
+check "S3 (sim=1, map 2): AT seq ESIMMAP?, ESIMMAP=1, CFUN=0, CFUN=1" \
+	eq "$(at_seq)" "AT+ESIMMAP? AT+ESIMMAP=1 AT+CFUN=0 AT+CFUN=1 "
+check "S3: sleep 1 between CFUN=0 and CFUN=1 (stock)" grep -qx 1 "$MOCK_SLEEP_LOG"
 
 # --- S4. defaultsim=3: USIM1 A, ESIMMAP=2 ---
+MOCK_MIPC_ESIMMAP=1
 run_init 3
 check "S4 (sim=3): rc 0" [ "$rc" -eq 0 ]
 check "S4 (sim=3): sysfs line 'USIM1 A ON,USIM0 A OFF'" eq "$(cat "$T/sysfs")" "USIM1 A ON,USIM0 A OFF"
-check "S4 (sim=3): AT seq ESIMMAP=2, CFUN=0, CFUN=1, CFUN=1" \
-	eq "$(at_seq)" "AT+ESIMMAP=2 AT+CFUN=0 AT+CFUN=1 AT+CFUN=1 "
+check "S4 (sim=3): AT seq ESIMMAP?, ESIMMAP=2, CFUN=0, CFUN=1" \
+	eq "$(at_seq)" "AT+ESIMMAP? AT+ESIMMAP=2 AT+CFUN=0 AT+CFUN=1 "
+
+# --- S4b. defaultsim=2 needs the mux sysfs ---
+run_init 2
+check "S4b (sim=2, mux present): sysfs 'USIM0 B ON,USIM1  A OFF' (stock double space)" \
+	eq "$(cat "$T/sysfs")" "USIM0 B ON,USIM1  A OFF"
+: > "$MOCK_MIPC_LOG"; : > "$MOCK_LOGGER_LOG"; rm -f "$T/nosysfs"
+( PATH="$T/bin:$PATH" MOCK_UCI_SIM=2 MT6890_SIM_SYSFS="$T/nosysfs" $SH -c ". '$INIT'; start_service" ) >/dev/null 2>&1
+rc=$?
+check "S4b (sim=2, no mux driver): rc 0, no AT, logged" \
+	[ "$rc" -eq 0 ] && [ "$(at_n)" -eq 0 ] && grep -q "slot 2" "$MOCK_LOGGER_LOG"
 
 # --- S5. no branch: empty / unknown defaultsim is a no-op (stock) ---
 run_init ""
@@ -127,7 +140,7 @@ t0=$(date +%s)
 rc=$?
 t1=$(date +%s)
 unset MOCK_MIPC_HANG MOCK_REAL_SLEEP
-check "S6 (MIPC down): rc 0, all 4 AT attempts still made" [ "$rc" -eq 0 ] && [ "$(at_n)" -eq 4 ]
+check "S6 (MIPC down): rc 0, query unknown -> all 4 AT attempts made" [ "$rc" -eq 0 ] && [ "$(at_n)" -eq 4 ]
 check "S6 (MIPC down): bounded - watchdog killed each hanging CLI" [ $((t1 - t0)) -lt 8 ]
 
 # --- S7. init shape: stock START/STOP, sysfs knob, watchdog only ---
@@ -135,8 +148,8 @@ check "S7: START=99 (stock S99)" eq "$(sed -n 's/^START=//p' "$INIT")" 99
 check "S7: STOP=01 (stock)" eq "$(sed -n 's/^STOP=//p' "$INIT")" 01
 check "S7: default sysfs path is the stock one" \
 	has "$INIT" 'MT6890_SIM_SYSFS:-/sys/devices/platform/simcards/device'
-check "S7: 12 probe-watched mipc_wan_cli calls (4 per branch)" \
-	eq "$(grep -c 'probe mipc_wan_cli' "$INIT")" 12
+check "S7: 4 probe-watched mipc_wan_cli calls (query + switch)" \
+	eq "$(grep -c 'probe mipc_wan_cli' "$INIT")" 4
 check "S7: no mipc_wan_cli outside probe (excl. comments)" \
 	eq "$(grep 'mipc_wan_cli' "$INIT" | grep -v '^#' | grep -vc 'probe mipc_wan_cli' || true)" 0
 check "S7: probe is the verbatim 8 s watchdog" has "$INIT" 'sleep 8; kill $gp'
