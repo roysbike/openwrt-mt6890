@@ -176,10 +176,10 @@ return view.extend({
 		o.modalonly = true;
 		o.validate = function(id, v) { return (v && v.length >= 8) ? true : _('At least 8 characters'); };
 		o = s.option(form.ListValue, 'srtp', _('Media encryption'));
-		o.value('required', _('SRTP required'));
-		o.value('optimistic', _('SRTP if supported'));
+		o.value('optimistic', _('SRTP if the phone supports it'));
+		o.value('required', _('SRTP required (phone must offer SRTP/SDES)'));
 		o.value('none', _('None'));
-		o.default = 'required';
+		o.default = 'optimistic';
 
 		/* routes */
 		s = m.section(form.GridSection, 'route', _('Outgoing routes'),

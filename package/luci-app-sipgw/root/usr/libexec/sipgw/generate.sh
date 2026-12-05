@@ -101,7 +101,7 @@ add_phone() {
 	config_get ext "$s" ext
 	config_get name "$s" name
 	config_get secret "$s" secret
-	config_get srtp "$s" srtp required
+	config_get srtp "$s" srtp optimistic
 	if ! is_ext "$ext"; then log "phone $s: bad extension '$ext' - skipped"; return; fi
 	if [ ${#secret} -lt 8 ]; then log "phone $ext: secret shorter than 8 chars - skipped"; return; fi
 	case " $PHONES " in *" $ext "*) log "phone $ext: duplicate - skipped"; return ;; esac

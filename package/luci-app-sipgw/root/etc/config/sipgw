@@ -14,13 +14,13 @@ config general 'general'
 config phone
 	option ext '100'
 	option name 'Phone 100'
-	option srtp 'required'
+	option srtp 'optimistic'
 	option secret ''
 
 config phone
 	option ext '101'
 	option name 'Phone 101'
-	option srtp 'required'
+	option srtp 'optimistic'
 	option secret ''
 
 config trunk 'novofon'
