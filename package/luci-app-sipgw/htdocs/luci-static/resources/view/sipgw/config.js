@@ -96,6 +96,10 @@ return view.extend({
 		o = s.option(form.Flag, 'tls_verify', _('Verify provider certificates'),
 			_('Check the provider TLS certificate against the system CA bundle.'));
 		o.default = '1';
+		o = s.option(form.Flag, 'tls_wildcard', _('Accept wildcard certificates'),
+			_('Needed for Zadarma (*.zadarma.com). The certificate chain and name are still verified.'));
+		o.default = '1';
+		o.depends('tls_verify', '1');
 		o = s.option(form.Flag, 'ru_8_prefix', _('Russian 8-prefix'),
 			_('Treat 11-digit numbers starting with 8 as +7.'));
 		o.default = '1';

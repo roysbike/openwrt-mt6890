@@ -51,6 +51,9 @@ config_get_bool enabled general enabled 1
 config_get udp_port general udp_port 5060
 config_get tls_port general tls_port 5061
 config_get_bool tls_verify general tls_verify 1
+# RFC 5922 forbids wildcard certs; pjproject rejects them unless allowed.
+# Zadarma serves *.zadarma.com, so allow by default (chain + name still checked).
+config_get_bool tls_wildcard general tls_wildcard 1
 config_get_bool ru8 general ru_8_prefix 1
 config_get echo_ext general echo_ext '*43'
 is_port "$udp_port" || udp_port=5060
@@ -58,6 +61,7 @@ is_port "$tls_port" || tls_port=5061
 is_dialstr "$echo_ext" || echo_ext='*43'
 
 verify=no; [ "$tls_verify" = 1 ] && verify=yes
+wildcard=no; [ "$tls_wildcard" = 1 ] && wildcard=yes
 
 # --- pjsip: global + transports ---------------------------------------------
 # Transports bind 0.0.0.0: LAN phones reach them; the wan zone rejects input,
@@ -86,6 +90,7 @@ cert_file=$CERT
 priv_key_file=$KEY
 ca_list_file=$CA_FILE
 verify_server=$verify
+allow_wildcard_certs=$wildcard
 verify_client=no
 method=tlsv1_2
 EOF

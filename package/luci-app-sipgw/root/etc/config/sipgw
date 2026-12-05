@@ -5,6 +5,8 @@ config general 'general'
 	option tls_port '5061'
 	# verify provider TLS certificates against /etc/ssl/certs (ca-bundle)
 	option tls_verify '1'
+	# allow *.domain certs (Zadarma); chain and name are still checked
+	option tls_wildcard '1'
 	# 11-digit numbers starting with 8 are Russian national format: 8XXX -> 7XXX
 	option ru_8_prefix '1'
 	option echo_ext '*43'
