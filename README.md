@@ -128,6 +128,8 @@ LuCI: `http://192.168.1.1` (and `https://`). Cellular status is under *Status �
 | [Architecture](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Architecture) · [Porting Analysis](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Porting-Analysis) · [Lessons](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Lessons) | the engineering: no-op kernel target, UBI/A/B layout, MIPC, the reverse-engineering record |
 | [Engineering README](docs/README-engineering.md) | hardware table, architecture, build from source, test suites, repository layout |
 | [Release notes](docs/RELEASE-v3.2.3.md) | v3.2.3 — and [`docs/NOTES-v3.2.3.md`](docs/NOTES-v3.2.3.md) for the per-change evidence |
+| [SIP gateway](docs/SIPGW.md) | *fork:* `luci-app-sipgw` — Asterisk with Zadarma/Novofon trunks over TLS+SRTP, LAN phones, prefix routes |
+| [Session notes 2026-12-05](docs/SESSION-NOTES-2026-12-05.md) | *fork:* modem/IMS findings, FXS (Si321x) and the stock voice stack, port bugs, CI plan |
 
 ## Build from source
 

@@ -1,0 +1,157 @@
+# luci-app-sipgw — SIP gateway for the DWR-2000M port
+
+Asterisk 20 PBX on the router with a LuCI page (**Services → SIP Gateway**):
+LAN softphones register to the router, calls go out through SIP providers
+(trunks) chosen by number prefix. Built and tested on a DWR-2000M A3 running
+this port (v3.2.3) on a du (UAE) data SIM behind CGNAT.
+
+Package: [`package/luci-app-sipgw`](../package/luci-app-sipgw).
+
+## Architecture
+
+```
+softphone (LAN) ──UDP/TLS──▶ Asterisk (router) ──TLS + SRTP──▶ Zadarma PBX
+                                     │                      └──▶ Novofon PBX
+                       /etc/config/sipgw (UCI, LuCI form)
+                                     │  procd reload trigger on "Save & Apply"
+                       /usr/libexec/sipgw/generate.sh
+                                     ▼
+                   /etc/asterisk/pjsip.conf + extensions.conf (generated)
+```
+
+| File | Role |
+|---|---|
+| `root/etc/config/sipgw` | default config: 2 phones, Zadarma + Novofon trunks (disabled), routes |
+| `root/usr/libexec/sipgw/generate.sh` | renders UCI into `pjsip.conf` / `extensions.conf`; validates every value, escapes `;` in secrets; exit 0 = changed, 3 = unchanged |
+| `root/etc/init.d/sipgw` | procd service without a daemon: regenerates on start/reload, starts Asterisk or reloads `res_pjsip` + dialplan |
+| `root/etc/uci-defaults/90-sipgw` | backs up stock Asterisk configs to `/etc/asterisk/sipgw-orig/`, makes a self-signed EC key for the LAN TLS listener, fills empty phone secrets with random ones |
+| `root/usr/libexec/rpcd/luci.sipgw` | `status` method: registrations, endpoints, contacts, active calls (read-only `asterisk -rx`) |
+| `htdocs/.../view/sipgw/config.js` | LuCI page: status (polled every 5 s), General, SIP providers, Phones, Outgoing routes |
+
+Dependencies (Makefile): `asterisk asterisk-pjsip asterisk-res-srtp asterisk-res-rtp-asterisk asterisk-codec-{alaw,ulaw,g722,opus,gsm} asterisk-bridge-simple asterisk-res-timing-pthread asterisk-app-stack ca-bundle openssl-util rpcd`.
+All come from the official `aarch64_cortex-a53` 24.10 telephony feed. About 10 MB of overlay.
+
+## Configuration reference (`/etc/config/sipgw`)
+
+### `general`
+| Option | Default | Meaning |
+|---|---|---|
+| `enabled` | 1 | 0 stops Asterisk |
+| `udp_port` / `tls_port` | 5060 / 5061 | listeners (bound to 0.0.0.0; the `wan` zone rejects input, so LAN only) |
+| `tls_verify` | 1 | verify provider certificates against `/etc/ssl/certs/ca-certificates.crt` |
+| `tls_wildcard` | 1 | `allow_wildcard_certs` — needed for Zadarma (`*.zadarma.com`); chain and name are still checked |
+| `ru_8_prefix` | 1 | `8XXXXXXXXXX` → `7XXXXXXXXXX` |
+| `echo_ext` | `*43` | echo test |
+
+### `phone` (anonymous)
+`ext` (2–6 digits), `name`, `secret` (≥ 8 chars), `srtp` = `none` (default) / `optimistic` / `required`.
+
+### `trunk` (named — the section name is the provider id used by routes)
+`enabled`, `label`, `host`, `port` (5061), `transport` (`tls`/`udp`), `username`, `secret`,
+`from_domain`, `outbound_proxy`, `srtp` = `required` (default) / `optimistic` / `none`,
+`codec` (list), `ring` (list of extensions; empty = all phones).
+
+Generated per trunk: registration (`line=yes`, `expiration=120`), auth, AOR (`qualify_frequency=30`),
+endpoint (`direct_media=no`, `rtp_symmetric`, `force_rport`, `rewrite_contact`), identify (`match=host`).
+Global `keep_alive_interval=20` keeps the TLS connection open through CGNAT, which is what lets
+inbound calls arrive.
+
+### `route` (anonymous)
+| Option | Meaning |
+|---|---|
+| `prefix` | digits; empty = default route |
+| `length` | exact number length — makes a *short* route (e.g. prefix 1 + length 3 = `1XX`), matched before normalisation |
+| `strip` / `prepend` | digits removed from the front / added after stripping |
+| `trunk` / `fallback` | provider id; fallback is tried on CHANUNAVAIL/CONGESTION (not on BUSY/NOANSWER) |
+
+Full numbers are normalised to E.164 digits without `+` (`+X…`, `00X…`, optional `8XXXXXXXXXX` → `7…`,
+anything ≥ 5 digits) and matched in `[sipgw-out]`; Asterisk picks the most specific pattern.
+A route whose provider is **disabled keeps its pattern and rejects the call** (Congestion) or uses its
+fallback — numbers never leak to the default provider.
+
+### Example routing (as deployed)
+
+| Dialled | Goes to |
+|---|---|
+| `300`, `301` | local phones |
+| `1XX` | Zadarma PBX extension, unchanged |
+| `2XX` | Novofon PBX extension, sent as `1XX` (`strip 1`, `prepend 1`) |
+| `+7…`, `8…`, `7…` | Novofon only (no fallback) |
+| everything else | Zadarma |
+| `*43` | echo test |
+
+## Providers
+
+Both providers here are used as **virtual-PBX extensions** (login `<account>-<ext>`), not as raw SIP numbers.
+
+| | Zadarma | Novofon |
+|---|---|---|
+| Server | `pbx.zadarma.com:5061` (CNAME `pbxfr1`) | `sip.novofon.ru:5061` |
+| Certificate | wildcard `*.zadarma.com` → needs `tls_wildcard` | |
+| Media | **SRTP required** over TLS (`488 SRTP required` otherwise) | SRTP required set as well |
+| Inbound | arrives on the registration (`line=` contact), offers `RTP/SAVP` | same |
+| Restriction | — | calls only from Russian IPs (see *Open items*) |
+
+Official guides: [Zadarma Asterisk PJSIP](https://zadarma.com/en/support/instructions/asteriskpjsip/),
+[Zadarma Asterisk (chan_sip)](https://zadarma.com/ru/support/instructions/asterisk/),
+[Novofon Asterisk PJSIP](https://novofon.com/instructions/calls/asterisk-pjsip/).
+Their TLS examples use `verify_server=no`; this package verifies.
+
+## Softphones
+
+Server = router LAN IP, port 5061 (TLS) or 5060 (UDP), user = extension, password from LuCI.
+Disable certificate verification in the client (self-signed `CN=pbx.lan`) or install the router cert.
+Tested: **Telephone 1.6 (macOS)** — no SRTP support, see below.
+
+## Lessons / troubleshooting
+
+| Symptom | Cause | Fix (in the package) |
+|---|---|---|
+| Settings typed in LuCI do nothing | "Save" only stages to `/var/run/rpcd/uci-<sid>/` | press **Save & Apply** |
+| Zadarma `Rejected`, log: *RFC 5922 does not allow TLS wildcard certificates* | pjproject rejects `*.zadarma.com` | `allow_wildcard_certs=yes` (`tls_wildcard`) |
+| Status page shows no registrations | `exp` is an awk builtin; busybox awk aborted | variable renamed |
+| `*43` fails: *Couldn't negotiate stream … (nothing)* | phone required SRTP, client offers plain RTP | phones default `srtp=none` |
+| Inbound never rings the Mac, client answers `488` | optimistic SRTP adds `a=crypto` to an `RTP/AVP` offer; Telephone rejects it | phones default `srtp=none` |
+| Every outgoing call `603 Decline`, log: *No application 'Gosub'* | `app_stack` is a separate package | depend on `asterisk-app-stack` |
+| Zadarma `488 SRTP required` | trunk offered `RTP/AVP`+crypto | trunks default `srtp=required` (`RTP/SAVP`) |
+| Call connects, silence both ways | one Zadarma media relay sent no RTP (conntrack `[UNREPLIED]`, other LAN devices too); next call used another relay and worked. Firewall dropped nothing | none needed; redial |
+
+Debugging recipe (never leave it on — it logs SDES keys):
+
+```sh
+asterisk -rx "core set verbose 4"
+asterisk -rx "logger add channel sipdbg notice,warning,error,verbose"   # /var/log/asterisk/sipdbg
+asterisk -rx "pjsip set logger on"            # or: pjsip set logger host <ip>
+# ... reproduce ...
+asterisk -rx "pjsip set logger off"; asterisk -rx "logger remove channel sipdbg"
+rm /var/log/asterisk/sipdbg
+grep -E "^(udp|tcp)" /proc/net/nf_conntrack | grep <provider-ip>   # RTP replied?
+```
+
+Avoid test registrations against real provider hosts with fake credentials (fail2ban); use a `.invalid` host.
+
+## Manual install on a running router (until the feed ships it)
+
+```sh
+opkg update
+opkg install asterisk asterisk-pjsip asterisk-res-srtp asterisk-res-rtp-asterisk \
+  asterisk-codec-alaw asterisk-codec-ulaw asterisk-codec-opus asterisk-codec-g722 \
+  asterisk-codec-gsm asterisk-bridge-simple asterisk-res-timing-pthread \
+  asterisk-format-wav asterisk-format-gsm asterisk-app-stack ca-bundle
+# from this repo:
+tar -C package/luci-app-sipgw/root -cz . | ssh root@router 'tar -xz -C /'
+tar -C package/luci-app-sipgw/htdocs -cz . | ssh root@router 'tar -xz -C /www'
+ssh root@router 'sh /etc/uci-defaults/90-sipgw && rm /etc/uci-defaults/90-sipgw;
+  /etc/init.d/rpcd restart; rm -f /tmp/luci-indexcache*; /etc/init.d/sipgw start'
+```
+
+## Open items
+
+- **Novofon from a non-Russian IP**: registration works, calls are refused outside Russia.
+  Plan: OpenVPN (no WireGuard in the vendor kernel) to a host in Russia; a Novofon-only PJSIP transport
+  bound to the tunnel address plus `media_address` + `bind_rtp_to_media_address=yes`, and
+  `ip rule from <tunnel-ip> lookup <vpn-table>` — signalling and RTP of that trunk use the tunnel,
+  everything else stays direct. New trunk option "Source / VPN address" in LuCI.
+- LAN TLS certificate from Let's Encrypt: WAN is CGNAT, so only DNS-01 via the `acme` package.
+- Russian UI translation (`po/ru`).
+- `.ipk` built in CI (see [SESSION-NOTES](SESSION-NOTES-2026-12-05.md)).
