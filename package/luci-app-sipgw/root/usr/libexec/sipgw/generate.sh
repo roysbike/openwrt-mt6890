@@ -277,7 +277,11 @@ add_route() {
 	config_get fb "$s" fallback
 	config_get len "$s" length
 	if ! is_digits "$prefix"; then log "route '$name': prefix must be digits - skipped"; return; fi
-	case " $TRUNKS " in *" $trunk "*) ;; *) log "route '$name': trunk '$trunk' not enabled - skipped"; return ;; esac
+	# A route whose trunk is disabled still owns its pattern and rejects the
+	# call, so those numbers never leak to another provider via the default.
+	local down=0
+	is_id "$trunk" || { log "route '$name': no provider - skipped"; return; }
+	case " $TRUNKS " in *" $trunk "*) ;; *) down=1; log "route '$name': provider '$trunk' disabled - calls rejected" ;; esac
 	case " $TRUNKS " in *" $fb "*) ;; *) fb="" ;; esac
 	[ "$fb" = "$trunk" ] && fb=""
 	if [ -n "$len" ]; then
@@ -293,6 +297,15 @@ add_route() {
 	fi
 	case " $SEEN " in *" $key "*) log "route '$name': pattern $pat already routed - skipped"; return ;; esac
 	SEEN="$SEEN $key"
+	if [ "$down" = 1 ] && [ -z "$fb" ]; then
+		cat >> "$out" <<EOF
+exten => $pat,1,NoOp(route $(esc "$name" | tr -d '()') -> $trunk is disabled)
+ same => n,Congestion(5)
+ same => n,Hangup()
+EOF
+		return
+	fi
+	[ "$down" = 1 ] && { trunk="$fb"; fb=""; }
 	cat >> "$out" <<EOF
 exten => $pat,1,NoOp(route $(esc "$name" | tr -d '()') -> $trunk${fb:+ (fallback $fb)})
  same => n,Gosub(sipgw-dial,s,1(\${EXTEN},$trunk,$fb))

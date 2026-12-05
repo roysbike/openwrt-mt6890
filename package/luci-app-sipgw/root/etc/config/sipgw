@@ -64,7 +64,6 @@ config route
 	option name 'Russia +7'
 	option prefix '7'
 	option trunk 'novofon'
-	option fallback 'zadarma'
 
 config route
 	option name 'Everything else'
