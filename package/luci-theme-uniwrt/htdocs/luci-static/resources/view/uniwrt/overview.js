@@ -58,6 +58,20 @@ function metricCard(icon, title, valueId, subId, withMeter) {
 	return E('div', { 'class': 'u-card' }, body);
 }
 
+var OV_CSS = [
+	'.u-ov-top{margin-bottom:14px}',
+	'.u-ov-top>.u-card{padding:14px 16px}',
+	'.u-ov-top .u-card-metric{font-size:24px}',
+	'.u-qa-row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}',
+	'.u-qa-row .u-qa{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:8px;padding:7px 12px 7px 8px!important;min-height:0!important;' +
+		'border:1px solid var(--u-line);border-radius:999px;background:var(--u-surface);text-decoration:none;color:var(--u-text)}',
+	'.u-qa-row .u-qa:hover{border-color:var(--u-accent);color:var(--u-accent)}',
+	'.u-qa-row .u-action-ico{width:24px!important;height:24px!important;margin:0!important;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}',
+	'.u-qa-row .u-action-ico svg{width:14px;height:14px}',
+	'.u-qa-row .u-action-label{font-size:12.5px!important;font-weight:600;margin:0!important;white-space:nowrap}',
+	'.u-ov-cards{margin-bottom:16px}'
+].join('\n');
+
 var ICO = {
 	chip:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>',
 	ram:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="1"/><line x1="6" y1="7" x2="6" y2="17"/><line x1="12" y1="7" x2="12" y2="17"/><line x1="18" y1="7" x2="18" y2="17"/></svg>',
@@ -208,10 +222,12 @@ return view.extend({
 		var board = data[0] || {}, info = data[1] || {};
 		var self = this;
 
-		var grid = E('div', { 'class': 'u-grid', 'style': 'grid-template-columns:repeat(auto-fit,minmax(210px,1fr))' }, [
+		/* fork: storage is a tile in this row (flash %, RAM disk in the sub line) */
+		var grid = E('div', { 'class': 'u-grid u-ov-top', 'style': 'grid-template-columns:repeat(auto-fit,minmax(170px,1fr))' }, [
 			metricCard(ICO.box,   _('System'),  'u-ov-sys',  'u-ov-sys-sub',  false),
 			metricCard(ICO.chip,  _('CPU'),     'u-ov-cpu',  'u-ov-cpu-sub',  true),
 			metricCard(ICO.ram,   _('Memory'),  'u-ov-ram',  'u-ov-ram-sub',  true),
+			metricCard(ICO.disk,  _('Storage'), 'u-ov-disk', 'u-ov-disk-sub', true),
 			metricCard(ICO.clock, _('Uptime'),  'u-ov-up',   'u-ov-up-sub',   false)
 		]);
 
@@ -250,15 +266,6 @@ return view.extend({
 				E('div', { 'class': 'u-card-title' }, [ _('Clients') ])
 			]),
 			E('div', { 'id': 'u-ov-clients' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
-		]);
-
-		/* ---- Storage card: root + RAM filesystem usage with bars ---- */
-		var storageCard = E('div', { 'class': 'u-card' }, [
-			E('div', { 'class': 'u-card-head' }, [
-				E('div', { 'class': 'u-card-ico' }, [ svgNode(ICO.disk) ]),
-				E('div', { 'class': 'u-card-title' }, [ _('Storage') ])
-			]),
-			E('div', { 'id': 'u-ov-storage' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
 		]);
 
 		/* ---- Live throughput card: WAN down/up + peak, 24h and since-restart ---- */
@@ -303,40 +310,35 @@ return view.extend({
 		   Each entry lists candidate dispatcher paths plus a keyword fallback;
 		   resolvePath() picks the one that exists on THIS device. Tiles whose
 		   target isn't registered are omitted, so a click can never 404. */
+		/* fork: the simple pages first; one compact row of buttons */
 		var actionDefs = [
-			{ t: _('Interfaces'),     i: ICO.globe, c: ['admin/network/network'],                                              re: /^(network|interfaces?)$/, h: 'network' },
-			{ t: _('Wireless'),       i: ICO.wifi,  c: ['admin/network/wireless'],                                             re: /^(wireless|wifi)$/,       h: 'network' },
-			{ t: _('DHCP & DNS'),     i: ICO.users, c: ['admin/network/dhcp'],                                                  re: /^(dhcp|dnsmasq)$/,        h: 'network' },
-			{ t: _('Firewall'),       i: ICO.box,   c: ['admin/network/firewall'],                                             re: /^firewall$/,              h: 'network' },
-			{ t: _('System Log'),     i: ICO.clock, c: ['admin/status/syslog', 'admin/status/logs/syslog', 'admin/status/logread', 'admin/status/logs'], re: /^(syslog|logread|logs|log)$/, h: 'status' },
-			{ t: _('Software'),       i: ICO.disk,  c: ['admin/system/package-manager', 'admin/system/opkg', 'admin/system/software'], re: /^(package-manager|opkg|software)$/, h: 'system' },
-			{ t: _('Backup / Flash'), i: ICO.bolt,  c: ['admin/system/flash', 'admin/system/flashops'],                        re: /^(flash|flashops)$/,      h: 'system' },
-			{ t: _('Reboot'),         i: ICO.chip,  c: ['admin/system/reboot'],                                                re: /^reboot$/,                h: 'system' }
+			{ t: _('Internet'),        i: ICO.globe, c: ['admin/network/internet', 'admin/network/network'],                     re: /^internet$/,              h: 'network' },
+			{ t: _('Wi-Fi'),           i: ICO.wifi,  c: ['admin/network/wifi', 'admin/network/wireless'],                        re: /^(wifi|wireless)$/,       h: 'network' },
+			{ t: _('Home network'),    i: ICO.users, c: ['admin/network/home', 'admin/network/dhcp'],                            re: /^(home|dhcp)$/,           h: 'network' },
+			{ t: _('Port forwarding'), i: ICO.box,   c: ['admin/network/portfw', 'admin/network/firewall'],                      re: /^(portfw|firewall)$/,     h: 'network' },
+			{ t: _('VoIP'),            i: ICO.clock, c: ['admin/mobile/telephony'],                                              re: /^telephony$/,             h: 'mobile' },
+			{ t: _('SMS'),             i: ICO.grid,  c: ['admin/mobile/sms'],                                                    re: /^sms$/,                   h: 'mobile' },
+			{ t: _('Backup / Flash'),  i: ICO.bolt,  c: ['admin/system/flash', 'admin/system/flashops'],                        re: /^(flash|flashops)$/,      h: 'system' },
+			{ t: _('Reboot'),          i: ICO.chip,  c: ['admin/system/reboot'],                                                re: /^reboot$/,                h: 'system' }
 		];
 		var actionTiles = [];
 		actionDefs.forEach(function(a) {
 			var path = resolvePath(self.menuTree, a.c, a.re, a.h);
 			if (!path) return;   /* not present on this build -> skip (never 404) */
-			actionTiles.push(E('a', { 'class': 'u-action', 'href': url(path) }, [
+			actionTiles.push(E('a', { 'class': 'u-action u-qa', 'href': url(path) }, [
 				E('span', { 'class': 'u-action-ico' }, [ svgNode(a.i) ]),
 				E('span', { 'class': 'u-action-label' }, [ a.t ])
 			]));
 		});
-		var actionsCard = actionTiles.length ? E('div', { 'class': 'u-card' }, [
-			E('div', { 'class': 'u-card-head' }, [
-				E('div', { 'class': 'u-card-ico' }, [ svgNode(ICO.grid) ]),
-				E('div', { 'class': 'u-card-title' }, [ _('Quick Actions') ])
-			]),
-			E('div', { 'class': 'u-actions' }, actionTiles)
-		]) : null;
+		var actionsCard = actionTiles.length ? E('div', { 'class': 'u-qa-row' }, actionTiles) : null;
 
 		var root = E('div', {}, [
-			E('p', { 'class': 'cbi-map-descr' }, [ _('Live overview of this device. Figures refresh automatically.') ]),
+			E('style', [ OV_CSS ]),
 			grid,
+			actionsCard,
 			/* status cards of equal height, then the actions, then the
 			   live figures (throughput beside clients) */
-			E('div', { 'class': 'u-grid u-ov-cards' }, [ ifaceCard, wifiCard, voipCard, storageCard ]),
-			actionsCard,
+			E('div', { 'class': 'u-grid u-ov-cards' }, [ ifaceCard, wifiCard, voipCard ]),
 			E('div', { 'class': 'u-grid u-ov-live' }, [ thruCard, clientsCard ])
 		].filter(Boolean));
 
@@ -559,31 +561,19 @@ return view.extend({
 		});
 	},
 
+	/* fork: Storage tile - flash use as the figure, RAM disk / swap below */
 	updateStorage: function(info) {
-		var box = (this.root || document).querySelector('#u-ov-storage');
-		if (!box || !info) return;
-		function bar(label, used, total) {
-			if (!total) return null;
-			var pct = Math.round(used / total * 100);
-			return E('div', { 'class': 'u-store-row' }, [
-				E('div', { 'class': 'u-store-top' }, [
-					E('span', {}, [ label ]),
-					E('span', { 'class': 'u-store-num' }, [ fmtBytes(used) + ' / ' + fmtBytes(total) + ' (' + pct + '%)' ])
-				]),
-				E('div', { 'class': 'u-meter ' + level(pct) }, [ E('i', { 'style': 'transform:scaleX(' + (pct / 100) + ')' }) ])
-			]);
-		}
-		/* procd reports root/tmp in KiB (like LuCI's Status page, scale to bytes);
-		   swap comes in bytes */
+		var q = this.root || document, v = q.querySelector('#u-ov-disk'), sub = q.querySelector('#u-ov-disk-sub'), m = q.querySelector('#u-ov-disk-meter');
+		if (!v || !info) return;
 		var kib = function(fs) { return { used: 1024 * (fs.used != null ? fs.used : fs.total - fs.free), total: 1024 * fs.total }; };
-		var rows = [], fs;
-		if (info.root && info.root.total) { fs = kib(info.root); rows.push(bar(_('Disk (root)'), fs.used, fs.total)); }
-		if (info.tmp  && info.tmp.total)  { fs = kib(info.tmp);  rows.push(bar(_('RAM (tmp)'),  fs.used, fs.total)); }
-		if (info.swap && info.swap.total) rows.push(bar(_('Swap'),       (info.swap.total - info.swap.free), info.swap.total));
-		rows = rows.filter(Boolean);
-		box.innerHTML = '';
-		rows.length ? rows.forEach(function(r) { box.appendChild(r); })
-		            : box.appendChild(E('div', { 'class': 'u-card-sub' }, [ _('Storage info unavailable') ]));
+		if (!info.root || !info.root.total) { v.textContent = '–'; return; }
+		var r = kib(info.root), pct = r.used / r.total * 100;
+		v.textContent = pct.toFixed(0) + '%';
+		if (m) { m.className = 'u-meter ' + level(pct); setMeter(m, pct); }
+		var parts = [ fmtBytes(r.used).replace(/ MB$/, '') + ' / ' + fmtBytes(r.total) ];
+		if (info.tmp && info.tmp.total) { var t = kib(info.tmp); parts.push('tmp ' + Math.round(t.used / t.total * 100) + '%'); }
+		if (info.swap && info.swap.total) parts.push(_('swap') + ' ' + Math.round((info.swap.total - info.swap.free) / info.swap.total * 100) + '%');
+		sub.textContent = parts.join(' · ');
 	},
 
 	/* live WAN throughput from interface counter deltas */

@@ -11,3 +11,5 @@ differs from the one cached at login (pages added or moved later).
 - menu-uniwrt.js + header.ut: simple menu by default, "Advanced" button in
   the top bar shows every page (localStorage mt6890-advanced).
 - view/uniwrt/overview.js: VoIP card (luci.sipgw status).
+
+- view/uniwrt/overview.js: Storage is a tile in the top row (flash %, tmp/swap in the sub line); Quick Actions is one compact row of buttons pointing at the fork's simple pages (Internet, Wi-Fi, Home network, Port forwarding, VoIP, SMS, Backup, Reboot).
