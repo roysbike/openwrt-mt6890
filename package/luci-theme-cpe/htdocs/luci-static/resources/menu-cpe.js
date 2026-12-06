@@ -32,9 +32,8 @@ const GROUPS = [
 		[ 'admin/network/network', _('Interfaces') ],
 		[ 'admin/network/dhcp', _('LAN, DHCP and DNS') ],
 		[ 'admin/network/firewall', _('Firewall') ],
-		[ 'admin/network/qos', _('Traffic classes') ],
-		[ 'admin/network/sqm', _('Speed limits (SQM)') ],
-		[ 'admin/network/insights', _('Traffic insights') ],
+		[ 'admin/network/qos', _('Traffic priority') ],
+		[ 'admin/statistics/insights', _('Traffic insights') ],
 		[ 'admin/network/diagnostics', _('Diagnostics') ]
 	] },
 	{ id: 'wifi', title: _('Wi-Fi'), pages: [

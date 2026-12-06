@@ -1,18 +1,17 @@
 #!/bin/sh
-# Default LuCI theme on first boot (v3.2.0 E2): the CPE theme (tiles +
-# sidebar, package luci-theme-cpe) when it is installed, Argon otherwise.
-# The themes' own uci-defaults set mediaurlbase only on a fresh install
-# (PKG_UPGRADE != 1); this script picks the default on every first-boot
-# uci-defaults run and registers the theme names. Fixed `uci set` values:
-# re-running is a no-op (idempotent).
-# luci-base ships /etc/config/luci with the core main and internal
-# themes sections, so plain set works.
-uci set luci.themes.Argon='/luci-static/argon'
-if [ -d /www/luci-static/cpe ]; then
+# Default LuCI theme on first boot: UniWRT when it is installed, else the
+# CPE theme (tiles + sidebar), else bootstrap. The Argon theme was removed
+# from the fork (v3.3): a kept config may still list it, drop that entry.
+# Fixed `uci set` values: re-running is a no-op (idempotent).
+uci -q delete luci.themes.Argon
+if [ -d /www/luci-static/uniwrt ]; then
+	uci set luci.themes.UniWRT='/luci-static/uniwrt'
+	uci set luci.main.mediaurlbase='/luci-static/uniwrt'
+elif [ -d /www/luci-static/cpe ]; then
 	uci set luci.themes.CPE='/luci-static/cpe'
 	uci set luci.main.mediaurlbase='/luci-static/cpe'
 else
-	uci set luci.main.mediaurlbase='/luci-static/argon'
+	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
 fi
 uci commit luci
 exit 0

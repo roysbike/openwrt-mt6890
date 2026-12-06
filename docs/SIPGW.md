@@ -171,3 +171,12 @@ ssh root@router 'sh /etc/uci-defaults/90-sipgw && rm /etc/uci-defaults/90-sipgw;
 - LAN TLS certificate from Let's Encrypt: WAN is CGNAT, so only DNS-01 via the `acme` package.
 - Russian UI translation (`po/ru`).
 - `.ipk` built in CI (see [SESSION-NOTES](SESSION-NOTES-2026-12-05.md)).
+
+## Without telephony
+
+- **On a running router:** Telephony → Settings → *Telephony on* = off. Asterisk and the analog
+  phone bridge stop and stay off after reboots (about 30 MB of memory back); settings are kept.
+- **In the image:** telephony is not in `DEFAULT_PACKAGES`; leave `luci-app-sipgw` and `sipgw-fxs`
+  unselected in `make menuconfig` (LuCI → Applications / Network → Telephony) and no Asterisk
+  package is pulled in. The stock voice files for the analog phone are imported separately
+  (`scripts/import-stock.sh <stock-rootfs> <dest-root> voice`).

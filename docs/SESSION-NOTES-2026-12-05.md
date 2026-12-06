@@ -334,3 +334,15 @@ UniWRT's dark mode and still look the same under CPE.
   AMI `PlayDTMF` (needs `asterisk-app-senddtmf`) into the AudioSocket channel and Asterisk passes it on.
 - SIM card shown read-only next to the SIP providers: `AT+CNUM`, long name via
   `AT+COPS=3,0;+COPS?;+COPS=3,2` (restores the numeric format other code parses), IMS via `AT+CIREG?`.
+
+## 18. UI clean-up (v3.3 direction)
+
+- Removed from the image and the router: the Argon theme (UniWRT > CPE > bootstrap is the default
+  order, uci-defaults 97), luci-app-statistics + collectd + rrdtool graphs, vnStat (luci-app-vnstat2,
+  vnstat2, vnstati2), nlbwmon (luci-app-nlbwmon), luci-app-sqm. Statistics = Traffic insights
+  (netifyd DPI) under *Statistics*.
+- SQM: `sqm-scripts` stays as the shaper; it is driven only by *Network → Traffic priority*
+  (classes, apps, devices and link speed), so there is one page instead of two.
+- SMS sending: stock `stoneoim_sms` imported with its stock libs into `/usr/lib/mt6890-sms`
+  (docs/SMS.md, scripts/import-stock.sh).
+- Telephony switch: off stops and disables asterisk and the FXS bridge.

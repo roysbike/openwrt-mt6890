@@ -67,7 +67,7 @@
 		}
 	},
 	"admin/network/qos": {
-		"title": "Traffic classes",
+		"title": "Traffic priority",
 		"order": 26,
 		"action": {
 			"type": "view",
@@ -82,9 +82,16 @@
 			}
 		}
 	},
-	"admin/network/insights": {
+	"admin/statistics": {
+		"title": "Statistics",
+		"order": 80,
+		"action": {
+			"type": "firstchild"
+		}
+	},
+	"admin/statistics/insights": {
 		"title": "Traffic insights",
-		"order": 28,
+		"order": 10,
 		"action": {
 			"type": "view",
 			"path": "mt6890/insights"

@@ -13,7 +13,11 @@
 # shell: validated, then passed as argv.
 . /usr/share/libubox/jshn.sh
 
-SMS_BIN="${MT6890_SMS_BIN:-/usr/bin/stoneoim_sms}"
+# stock sender + the stock libs it was built against (libqlril, libqlnet,
+# libubus.so.20210603, libubox.so, libuci.so) in a private dir, so they never
+# shadow the system libraries. Imported from the stock rootfs, not in git.
+SMS_DIR="${MT6890_SMS_DIR:-/usr/lib/mt6890-sms}"
+SMS_BIN="${MT6890_SMS_BIN:-$SMS_DIR/bin/stoneoim_sms}"
 SENT="${MT6890_SMS_SENT:-/etc/sms/sent.json}"
 SENT_MAX=200
 LOCK=/var/lock/mt6890-sms.lock
@@ -91,8 +95,8 @@ do_send() {
 	[ ${#number} -ge 3 ] && [ ${#number} -le 20 ] || { json_add_string error 'number: 3-20 digits'; json_dump; return; }
 	[ -n "$text" ] || { json_add_string error 'empty text'; json_dump; return; }
 	[ ${#text} -le 1530 ] || { json_add_string error 'text too long'; json_dump; return; }
-	[ -x "$SMS_BIN" ] || { json_add_string error "$SMS_BIN missing (stock binary, import from the stock rootfs)"; json_dump; return; }
-	res="$(timeout 60 "$SMS_BIN" sendSms "$number" "$text" 2>&1)"
+	[ -x "$SMS_BIN" ] || { json_add_string error "$SMS_BIN missing (stock sender: import it from the stock rootfs, see docs/SMS.md)"; json_dump; return; }
+	res="$(LD_LIBRARY_PATH="$SMS_DIR/lib" timeout 60 "$SMS_BIN" sendSms "$number" "$text" 2>&1)"
 	case "$res" in *success*) ok=1 ;; *) ok=0 ;; esac
 	mkdir -p "${SENT%/*}"
 	json_add_int time "$(date +%s)"

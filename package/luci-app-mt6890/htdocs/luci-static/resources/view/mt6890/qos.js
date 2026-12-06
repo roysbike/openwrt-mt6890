@@ -7,7 +7,7 @@
 'require mt6890.dpi as dpi';
 
 /*
- * Internet > Traffic classes: which traffic goes first on the 5G uplink.
+ * Internet > Traffic priority: which traffic goes first on the 5G uplink.
  * /etc/config/mt6890-qos (classes) + /etc/config/sqm (link speeds), applied
  * by /etc/init.d/mt6890-qos and sqm on Save & Apply (reload triggers).
  * simple.qos HTB classes: 1:11 priority, 1:12 normal, 1:13 background.
@@ -251,7 +251,7 @@ return view.extend({
 			});
 			return E([], [
 				E('style', [ CSS ]),
-				E('h2', [ _('Traffic classes') ]),
+				E('h2', [ _('Traffic priority') ]),
 				E('p', { 'class': 'cbi-map-descr' }, [
 					_('Calls and other latency-sensitive traffic go first on the 5G uplink, big uploads go last. ' +
 					  'Works together with SQM: the link speeds below are the SQM limits, set them a little below the real speed of the line.') ]),

@@ -14,9 +14,13 @@ apply() {
 	config_get_bool enabled general enabled 1
 	"$GEN"; rc=$?
 	if [ "$enabled" != 1 ]; then
+		# telephony off: nothing of it runs, not even after a reboot
+		[ -x /etc/init.d/sipgw-fxs ] && /etc/init.d/sipgw-fxs stop >/dev/null 2>&1
 		/etc/init.d/asterisk stop >/dev/null 2>&1
+		/etc/init.d/asterisk disable >/dev/null 2>&1
 		return 0
 	fi
+	/etc/init.d/asterisk enabled || /etc/init.d/asterisk enable
 	if ! pidof asterisk >/dev/null; then
 		/etc/init.d/asterisk start
 	elif [ "$rc" = 0 ]; then

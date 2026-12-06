@@ -13,6 +13,8 @@ V=/usr/lib/sipgw-fxs
 start_service() {
 	local en ext secret port tmo
 	config_load sipgw
+	config_get_bool en general enabled 1
+	[ "$en" = 1 ] || return 0      # telephony switched off
 	config_get_bool en fxs enabled 0
 	[ "$en" = 1 ] || return 0
 	[ -x "$V/bin/audio-ctrl-service" ] && [ -f "$V/lib/libqlslic.so" ] || {

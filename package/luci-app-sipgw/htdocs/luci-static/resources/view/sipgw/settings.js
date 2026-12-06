@@ -20,7 +20,7 @@ return view.extend({
 		s.tab('security', _('Security'));
 
 		o = s.taboption('main', form.Flag, 'enabled', _('Telephony on'),
-			_('Off stops the PBX: no registrations, no calls.'));
+			_('Off stops the PBX and the analog phone bridge and keeps them off after a reboot (frees about 30 MB of memory). Settings are kept.'));
 		o.rmempty = false;
 
 		o = s.taboption('main', form.Value, 'echo_ext', _('Echo test number'),
