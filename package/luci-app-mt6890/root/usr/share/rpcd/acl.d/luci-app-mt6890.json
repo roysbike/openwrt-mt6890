@@ -241,5 +241,32 @@
 				"mt6890-telegram"
 			]
 		}
+	},
+	"luci-app-mt6890-homekit": {
+		"description": "Grant access to the HomeKit bridge page",
+		"read": {
+			"ubus": {
+				"luci.homekit": [
+					"status"
+				],
+				"luci-rpc": [
+					"getDHCPLeases"
+				]
+			},
+			"uci": [
+				"mt6890-homekit",
+				"dhcp"
+			]
+		},
+		"write": {
+			"ubus": {
+				"luci.homekit": [
+					"unpair"
+				]
+			},
+			"uci": [
+				"mt6890-homekit"
+			]
+		}
 	}
 }

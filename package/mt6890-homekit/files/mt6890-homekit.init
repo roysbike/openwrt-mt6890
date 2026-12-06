@@ -1,0 +1,74 @@
+#!/bin/sh /etc/rc.common
+# HomeKit bridge (fork addition). The binary is kept gzip'ed on flash and
+# unpacked to RAM at start; pairings live in /etc/homekit.
+START=99
+USE_PROCD=1
+BIN_GZ=/usr/lib/mt6890-homekit/mt6890-homekit.gz
+BIN=/tmp/mt6890-homekit
+CONF=/var/run/mt6890-homekit.json
+STORE=/etc/homekit
+
+. /usr/share/libubox/jshn.sh
+
+new_pin() { # 8 digits, not one of the codes HomeKit rejects
+	local p
+	while :; do
+		p=$(hexdump -n 4 -e '1/4 "%u"' /dev/urandom | tail -c 8 | sed 's/^/00000000/; s/.*\(........\)$/\1/')
+		case "$p" in 00000000|11111111|22222222|33333333|44444444|55555555|66666666|77777777|88888888|99999999|12345678|87654321) continue ;; esac
+		echo "$p"; return
+	done
+}
+
+add_device() {
+	local name mac
+	config_get name "$1" name
+	config_get mac "$1" mac
+	[ -n "$mac" ] || return 0
+	json_add_object
+	json_add_string name "${name:-$mac}"
+	json_add_string mac "$mac"
+	json_close_object
+}
+
+start_service() {
+	config_load mt6890-homekit
+	local enabled name pin anyone internet away
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+	config_get name main name DWR-2000M
+	config_get pin main pin
+	case "$pin" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *)
+		pin=$(new_pin); uci set mt6890-homekit.main.pin="$pin"; uci commit mt6890-homekit ;;
+	esac
+	config_get_bool anyone main anyone 1
+	config_get_bool internet main internet 1
+	config_get away main away 10
+	case "$away" in ''|*[!0-9]*) away=10 ;; esac
+
+	[ -x "$BIN" ] && [ "$BIN" -nt "$BIN_GZ" ] || { zcat "$BIN_GZ" > "$BIN.tmp" && chmod 755 "$BIN.tmp" && mv "$BIN.tmp" "$BIN"; } || return 1
+	mkdir -p "$STORE"
+
+	json_init
+	json_add_string name "$name"
+	json_add_string pin "$pin"
+	json_add_string store "$STORE"
+	json_add_string iface br-lan
+	json_add_string port 51826
+	json_add_boolean anyone "$anyone"
+	json_add_boolean internet "$internet"
+	json_add_int away_seconds $((away * 60))
+	json_add_array devices
+	config_foreach add_device device
+	json_close_array
+	json_dump > "$CONF"
+
+	procd_open_instance
+	procd_set_param command "$BIN" "$CONF"
+	procd_set_param respawn 3600 10 5
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger mt6890-homekit
+}

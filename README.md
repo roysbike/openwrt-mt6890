@@ -80,7 +80,7 @@ step is a no-op. The result is one 64 MiB rootfs-only UBI image that goes into t
 | **Wi-Fi (MT7915 DBDC, 2.4 + 5 GHz)** | netifd wireless handler for the proprietary `mt_wifi` driver; WPA2/WPA3 mixed, sticker SSIDs preserved, LuCI wireless page editable, Wi-Fi LED |
 | **A/B sysupgrade** | `sysupgrade` writes the idle slot, keeps config, arms the preloader's tries counter; `mt6890-bootctl` confirms or rolls back; the stock firmware stays in the other slot |
 | **LuCI** | 24.10 LuCI with the Argon theme, HTTPS, apps for every service below; cache-busting fixed so a flash never serves stale JavaScript |
-| **VPN** | OpenVPN 2.6, strongSwan 5.9 (`swanctl`, IKEv2 client), xl2tpd — on the kernel's built-in TUN / XFRM / PPPoL2TP |
+| **VPN** | OpenVPN 2.6, xl2tpd; strongSwan removed (WireGuard via userspace wireguard-go is planned: the 4.19 vendor kernel has no WireGuard module) |
 | **Shaping / failover** | SQM (fq_codel) bound to the real cellular WAN device, mwan3 |
 | **DNS / privacy** | DNS-over-HTTPS (https-dns-proxy), adblock |
 | **Services** | ACME, ttyd, watchcat, vnstat2, luci-app-commands, SFTP |

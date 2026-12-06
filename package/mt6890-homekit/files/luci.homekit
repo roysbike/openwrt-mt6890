@@ -1,0 +1,24 @@
+#!/bin/sh
+# rpcd exec plugin: HomeKit bridge status / unpair (fork addition).
+STORE=/etc/homekit
+. /usr/share/libubox/jshn.sh
+case "$1" in
+list) echo '{"status":{},"unpair":{}}' ;;
+call)
+	case "$2" in
+	status)
+		json_init
+		json_add_boolean running "$(pgrep -f /tmp/mt6890-homekit >/dev/null && echo 1 || echo 0)"
+		json_add_string pin "$(uci -q get mt6890-homekit.main.pin)"
+		n=0; for f in "$STORE"/*; do case "${f##*/}" in keypair|uuid|version|schema|configHash|'*') ;; *) [ -f "$f" ] && n=$((n+1)) ;; esac; done
+		json_add_int pairings "$n"
+		json_add_string files "$(ls "$STORE" 2>/dev/null | tr '\n' ' ')"
+		json_dump ;;
+	unpair)
+		/etc/init.d/mt6890-homekit stop
+		rm -rf "$STORE"
+		/etc/init.d/mt6890-homekit start
+		echo '{"ok":true}' ;;
+	*) echo '{"error":"unknown method"}' ;;
+	esac ;;
+esac

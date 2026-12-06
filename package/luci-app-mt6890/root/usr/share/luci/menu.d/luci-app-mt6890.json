@@ -166,5 +166,21 @@
 				"luci-app-mt6890-telegram"
 			]
 		}
+	},
+	"admin/system/homekit": {
+		"title": "HomeKit",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "mt6890/homekit"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-homekit"
+			],
+			"uci": {
+				"mt6890-homekit": true
+			}
+		}
 	}
 }
