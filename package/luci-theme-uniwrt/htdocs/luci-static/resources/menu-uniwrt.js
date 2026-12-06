@@ -4,7 +4,33 @@
 
 return baseclass.extend({
 	__init__: function() {
-		ui.menu.load().then(L.bind(this.render, this));
+		ui.menu.load().then(L.bind(function(tree) {
+			this.render(tree);
+			this.checkFresh(tree);
+		}, this));
+	},
+
+	/* D-Link DWR-2000M fork: LuCI keeps the menu tree for the whole login
+	   session, so pages installed or moved after login stay invisible until
+	   logout. Compare with the server's tree once per page view and, if it
+	   changed, drop the cache and reload this page once. */
+	checkFresh: function(tree) {
+		var paths = function(n, pre, out) {
+			Object.keys((n && n.children) || {}).forEach(function(k) {
+				var c = n.children[k], p = pre ? pre + '/' + k : k;
+				out.push(p + (c.title ? '=' + c.title : ''));
+				paths(c, p, out);
+			});
+			return out;
+		};
+		L.Request.get(L.url('admin/menu'), { cache: false }).then(function(res) {
+			var fresh = res.json(), now = paths(fresh, '', []).sort().join('|');
+			if (!fresh || now === paths(tree, '', []).sort().join('|')) return;
+			try { if (sessionStorage.getItem('u-menu-refreshed') === now) return; sessionStorage.setItem('u-menu-refreshed', now); } catch (e) {}
+			ui.menu.flushCache();
+			ui.menu.menu = null;
+			location.reload();
+		}).catch(function() {});
 	},
 
 	/* stroke-based 24x24 icon paths keyed by top-level dispatcher node name */
