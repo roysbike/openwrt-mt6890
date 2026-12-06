@@ -36,17 +36,14 @@ CRT=/etc/uhttpd.crt
 PPPOL2TP=/proc/net/pppol2tp
 FEED='src/gz mt6890_core https://github.com/Mr-JoE1/openwrt-mt6890/releases/download/v3.2.3'
 
-APPS="strongswan-swanctl:admin/vpn/strongswan-swanctl
-sqm:admin/network/sqm
-mwan3:admin/status/mwan3
+APPS="mwan3:admin/status/mwan3
 ttyd:admin/services/ttyd
 commands:admin/system/commands
-vnstat2:admin/status/vnstat2
 https-dns-proxy:admin/services/https-dns-proxy
 adblock:admin/services/adblock
 acme:admin/services/acme
 watchcat:admin/services/watchcat
-mt6890:admin/status/cellular"
+mt6890:admin/mobile/cellular"
 
 # ---------------------------------------------------------------- table
 checks() {
@@ -65,7 +62,6 @@ CORE-10 c_lua
 CORE-11 c_nixio
 CORE-12 c_stdcpp
 CORE-13 c_netagent
-CORE-14 c_feed
 CORE-15 c_opkg
 LUCI-login l_login
 LUCI-R2-version l_r2
@@ -86,11 +82,6 @@ VPN-ovpn-version v_ovpn_version
 VPN-ovpn-genkey v_ovpn_genkey
 VPN-ovpn-tun v_ovpn_tun
 VPN-ovpn-ping v_ovpn_ping
-VPN-swan-version v_swan_version
-VPN-swan-charon v_swan_charon
-VPN-swan-start v_swan_start
-VPN-swan-stats v_swan_stats
-VPN-swan-xfrm v_swan_xfrm
 VPN-l2tp-bin v_l2tp_bin
 VPN-l2tp-kernel v_l2tp_kernel
 QOS-sqm-script q_script
@@ -102,8 +93,6 @@ QOS-sqm-waniface q_waniface
 QOS-sqm-stats q_stats
 QOS-mwan3-init q_mwan3_init
 QOS-mwan3-status q_mwan3_status
-QOS-vnstat-init q_vnstat_init
-QOS-vnstat-version q_vnstat_ver
 DNS-hdp-config d_cfg
 DNS-hdp-start d_start
 DNS-hdp-listen5053 d_listen 5053
@@ -473,32 +462,6 @@ v_ovpn_ping() {
 		fail "$1" "ping across tun9 failed and tunnel not initialised"
 	fi
 }
-v_swan_version() {
-	run swanctl --version
-	grep -q '5\.9' "$OUT"
-	v "$1" $? "swanctl is 5.9"
-}
-v_swan_charon() {
-	[ -x /usr/lib/ipsec/charon ]
-	v "$1" $? "/usr/lib/ipsec/charon installed"
-}
-swan_up() { swanctl --stats 2>/dev/null | grep -q uptime; }
-v_swan_start() {
-	svc_start /etc/init.d/swanctl 'pgrep -x charon'
-	poll 8 swan_up
-	rc=$?
-	swanctl --stats >"$OUT" 2>&1
-	v "$1" $rc "swanctl service up, charon answers --stats"
-}
-v_swan_stats() {
-	run swanctl --stats
-	grep -q uptime "$OUT"
-	v "$1" $? "swanctl --stats reports uptime"
-}
-v_swan_xfrm() {
-	run ip xfrm state
-	v "$1" $? "kernel xfrm available (ip xfrm state)"
-}
 v_l2tp_bin() {
 	xl2tpd -v >"$OUT" 2>&1 # prints its version but exits non-zero
 	grep -q 'xl2tpd-1\.' "$OUT"
@@ -580,15 +543,6 @@ q_mwan3_status() {
 	fi
 	run mwan3 status
 	v "$1" $? "mwan3 status"
-}
-q_vnstat_init() {
-	[ -e /etc/init.d/vnstat ]
-	v "$1" $? "vnstat init script installed"
-}
-q_vnstat_ver() {
-	run vnstat --version
-	grep -q 'vnStat 2' "$OUT"
-	v "$1" $? "vnstat is 2.x"
 }
 
 # ---------------------------------------------------------------- DNS

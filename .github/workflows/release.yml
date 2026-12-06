@@ -1,0 +1,72 @@
+name: Release
+
+# Push a tag vX.Y.Z (equal to the VERSION file) to build and publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq busybox squashfs-tools zstd
+      - name: Tag matches VERSION
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [ "$v" = "$(cat VERSION)" ] || { echo "tag $GITHUB_REF_NAME but VERSION is $(cat VERSION)"; exit 1; }
+      - name: Lint and tests
+        env:
+          MT6890_TEST_SKIP_UCI: "1"
+        run: |
+          bash scripts/lint.sh
+          sh scripts/tests/install.sh
+          sh package/mt6890-sysupgrade/tests/run.sh
+      - name: Cache SDK and base image
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: image-cache-${{ hashFiles('image/base.env') }}
+      - name: Build
+        run: scripts/build-image.sh --version "$(cat VERSION)"
+      - name: Check image
+        run: |
+          python3 -I scripts/check-image.py out
+          VERIFY_ROOTFS=$PWD/build/image/rootfs sh scripts/tests/device-validate.sh
+      - name: Installer assets
+        run: |
+          v="$(cat VERSION)"
+          # scripts/install.sh downloads img-<tag>.bin, dwr2000m-flash.sh and device-validate.sh
+          cp "out/dwr2000m-openwrt-fork-v$v-sysupgrade.bin" "out/img-v$v.bin"
+          cp scripts/dwr2000m-flash.sh scripts/device-validate.sh out/
+          (cd out && sha256sum img-v$v.bin dwr2000m-flash.sh device-validate.sh >> sha256sums.txt)
+      - name: Release notes
+        run: |
+          v="$(cat VERSION)"
+          {
+            sed -n "/^## v$v/,/^## v/p" CHANGELOG.md | sed '1d;$d'
+            echo
+            echo "### Files"
+            echo "| File | Use |"
+            echo "|---|---|"
+            echo "| \`dwr2000m-openwrt-fork-v$v-sysupgrade.bin\` | Update from OpenWrt: **System → Backup / Flash firmware → Flash image** (keeps settings) |"
+            echo "| \`img-v$v.bin\` | Same image, for \`scripts/install.sh\` (first install over SSH from stock, wipes settings) |"
+            echo "| \`dwr2000m-openwrt-fork-v$v-stock-webui.tar.gz\` | **Experimental**: first install from the stock D-Link web UI (Firmware upgrade) |"
+            echo "| \`*.manifest\` | Installed packages and versions |"
+            echo "| \`sha256sums.txt\` | Checksums |"
+            echo
+            echo "Based on the [Mr-JoE1/openwrt-mt6890](https://github.com/Mr-JoE1/openwrt-mt6890) port $(. image/base.env; echo $BASE_VERSION), OpenWrt 24.10.8."
+          } > notes.md
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --title "DWR-2000M OpenWrt fork $GITHUB_REF_NAME" --notes-file notes.md

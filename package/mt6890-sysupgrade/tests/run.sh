@@ -506,7 +506,9 @@ if [ -z "$UCI_BIN" ]; then
 	fi
 	[ -n "$UCI_BIN" ] || UCI_BIN="$(command -v uci 2>/dev/null)"
 fi
-if [ -z "$UCI_BIN" ]; then
+if [ -z "$UCI_BIN" ] && [ -n "${MT6890_TEST_SKIP_UCI:-}" ]; then
+	echo "  [SKIP] no host uci: UCI migration tests skipped (MT6890_TEST_SKIP_UCI)"
+elif [ -z "$UCI_BIN" ]; then
 	bad "no host uci (set MT6890_TEST_UCI)"
 else
 	C="$T/etc/config"; R="$T/rom/etc/config"

@@ -12,7 +12,7 @@
 # Test hooks (undocumented): INSTALL_TTY (default /dev/tty), INSTALL_PROBE=curl.
 
 INSTALLER_VERSION=1.0.0
-REPO=Mr-JoE1/openwrt-mt6890
+REPO=${MT6890_REPO:-roysbike/openwrt-mt6890}   # releases of this fork (override: MT6890_REPO=owner/repo)
 GH=https://github.com/$REPO
 API=https://api.github.com/repos/$REPO/releases/latest
 

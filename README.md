@@ -1,181 +1,139 @@
 <div align="center">
 
-<a href="https://github.com/Mr-JoE1/openwrt-mt6890">
-  <img alt="OpenWrt 24.10 on the D-Link DWR-2000M A3" src="docs/brand/hero.png" width="100%">
-</a>
+<img alt="D-Link DWR-2000M" src="docs/images/dwr-2000m-a3.png" width="180">
 
-<h3>OpenWrt 24.10 for the D-Link DWR-2000M A3 (MediaTek MT6890 · Dimensity T750)</h3>
+# OpenWrt for the D-Link DWR-2000M · Fork
 
-<p><strong>A current, open OpenWrt on a 5G CPE the vendor stopped updating.</strong></p>
+**A 5G home router with a simple interface, a VoIP gateway and selective VPN routing.**<br>
+**5G-роутер для дома: простой интерфейс, VoIP-шлюз и выборочная маршрутизация через VPN.**
 
-<a href="https://buymeacoffee.com/mrjo3" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="60" width="257"></a>
+[![CI](https://github.com/roysbike/openwrt-mt6890/actions/workflows/ci.yml/badge.svg)](https://github.com/roysbike/openwrt-mt6890/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/roysbike/openwrt-mt6890?sort=semver&color=00c27a)](https://github.com/roysbike/openwrt-mt6890/releases/latest)
+[![OpenWrt](https://img.shields.io/badge/OpenWrt-24.10.8-00B5E2?logo=openwrt&logoColor=white)](https://openwrt.org/releases/24.10/notes-24.10.8)
+[![Base](https://img.shields.io/badge/base-Mr--JoE1%20v3.2.3-555)](https://github.com/Mr-JoE1/openwrt-mt6890)
+[![License](https://img.shields.io/github/license/roysbike/openwrt-mt6890?color=blue)](LICENSE)
 
-<p>Stock kernel and modem firmware stay. The userspace becomes OpenWrt 24.10.8 with LuCI,<br>a VPN / SQM / diagnostics catalog, and A/B slots that keep the stock firmware one reboot away.</p>
+[English](#english) · [Русский](#русский) · [Install / Установка](#install) · [Changelog](CHANGELOG.md)
 
-[![Latest release](https://img.shields.io/github/v/release/Mr-JoE1/openwrt-mt6890?sort=semver&display_name=tag&color=00c27a&label=release)](https://github.com/Mr-JoE1/openwrt-mt6890/releases/latest) [![OpenWrt](https://img.shields.io/badge/OpenWrt-24.10.8-00B5E2?logo=openwrt&logoColor=white)](https://openwrt.org/releases/24.10/notes-24.10.8) [![Validated on device](https://img.shields.io/badge/on--device%20checks-102%20·%200%20failed-00c27a)](scripts/device-validate.sh) [![Mocked tests](https://img.shields.io/badge/mocked%20tests-1426%20·%200%20failed-00c27a)](#tests) [![License: MIT](https://img.shields.io/github/license/Mr-JoE1/openwrt-mt6890?color=blue)](LICENSE) [![Platform](https://img.shields.io/badge/target-mt6890%2Fvk419-555)](target/linux/mt6890)
-
-<p>
-  <a href="https://github.com/Mr-JoE1/openwrt-mt6890/wiki"><b>📖 Docs</b></a> ·
-  <a href="#install"><b>⬇️ Install</b></a> ·
-  <a href="https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Stock-SSH"><b>🔑 Stock SSH</b></a> ·
-  <a href="https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Recovery"><b>🛟 Recovery</b></a> ·
-  <a href="docs/README-engineering.md"><b>🔬 Engineering</b></a> ·
-  <a href="SECURITY.md"><b>🛡️ Security</b></a>
-</p>
+<img alt="Overview" src="docs/images/screenshots/overview.png" width="100%">
 
 </div>
 
-## Install
+<a id="english"></a>
+## English
 
-<div align="center">
-<a href="https://www.youtube.com/watch?v=UjxqD_XZX-8" title="Watch the full install, first boot & recovery walkthrough">
-<img src="https://img.youtube.com/vi/UjxqD_XZX-8/maxresdefault.jpg" alt="Watch: OpenWrt on the DWR-2000M A3 — full install walkthrough" width="70%">
-</a>
-<br><sub>▶ Full install, first boot &amp; recovery — 2:44</sub>
-</div>
+D-Link DWR-2000M A3 (MediaTek MT6890, 5G SA/NSA) running OpenWrt 24.10.8. The stock kernel and modem
+firmware stay; everything you see and use is new. This fork builds on the
+[Mr-JoE1 port](https://github.com/Mr-JoE1/openwrt-mt6890), which did the hard part: 5G data, Wi‑Fi and A/B updates
+on the vendor kernel.
 
-```sh
-curl -fsSL https://mr-joe1.github.io/openwrt-mt6890/install.sh | sh        # Linux / macOS / WSL, PC on the router's LAN
-```
-
-Runs on your PC, not on the router. It finds the unit at `192.168.1.1`, enables SSH on the stock firmware if it is off
-(you type the web-UI admin password into the prompt; it is never stored), downloads the release image and checks it
-against the release's `sha256sums.txt`, then drives the on-device flasher — which writes **only the idle A/B slot**, reads
-it back, and switches the boot record last. Nothing is written before you type `FLASH`.
-
-> [!TIP]
-> Prefer to do it by hand, or coming from an earlier release of this port? Manual flashing, upgrading, the stock SSH
-> switch and rollback are in the **[Installing](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Installing)** guide.
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h4>1 · Pre-flight</h4>
-      <p>Checks that the unit is a DWR-2000M A3 on stock or on this port, turns on SSH through the stock web API, backs up the partitions it is about to touch.</p>
-    </td>
-    <td width="33%" valign="top">
-      <h4>2 · Verified flash</h4>
-      <p>The image is sha256-gated twice (on the PC and on the router), written to the idle slot, read back and compared. The boot record switches only after that.</p>
-    </td>
-    <td width="33%" valign="top">
-      <h4>3 · First boot</h4>
-      <p>Reboot, log in as <code>root</code>, <code>mt6890-bootctl confirm</code>. Cellular registers, both Wi-Fi APs come up on the sticker SSIDs, LuCI is on <code>http://192.168.1.1</code>.</p>
-    </td>
-  </tr>
-</table>
-
-## Why this port
-
-5G CPEs ship with a quad-core SoC, an integrated 5G modem and AX3000 Wi-Fi, and a userspace that stops receiving
-updates years before the hardware wears out. The DWR-2000M A3's stock firmware is OpenWrt 19.07 on a heavily patched
-Linux 4.19.205. This port keeps the parts that cannot be rebuilt — the vendor kernel, the modem stack and the Wi-Fi
-driver — and replaces everything above them with OpenWrt 24.10, as a regular source target (`mt6890/vk419`) whose kernel
-step is a no-op. The result is one 64 MiB rootfs-only UBI image that goes into the inactive slot.
-
-## Features
-
-| | On the device (v3.2.3) |
-|---|---|
-| **5G / LTE data** | netifd protocol handler over the stock MIPC daemon: registration, bearer, IPv4/IPv6, APN from UCI, cold-boot to internet with no manual steps |
-| **Wi-Fi (MT7915 DBDC, 2.4 + 5 GHz)** | netifd wireless handler for the proprietary `mt_wifi` driver; WPA2/WPA3 mixed, sticker SSIDs preserved, LuCI wireless page editable, Wi-Fi LED |
-| **A/B sysupgrade** | `sysupgrade` writes the idle slot, keeps config, arms the preloader's tries counter; `mt6890-bootctl` confirms or rolls back; the stock firmware stays in the other slot |
-| **LuCI** | 24.10 LuCI with the Argon theme, HTTPS, apps for every service below; cache-busting fixed so a flash never serves stale JavaScript |
-| **VPN** | OpenVPN 2.6, xl2tpd; strongSwan removed (WireGuard via userspace wireguard-go is planned: the 4.19 vendor kernel has no WireGuard module) |
-| **Shaping / failover** | SQM (fq_codel) bound to the real cellular WAN device, mwan3 |
-| **DNS / privacy** | DNS-over-HTTPS (https-dns-proxy), adblock |
-| **Services** | ACME, ttyd, watchcat, vnstat2, luci-app-commands, SFTP |
-| **Diagnostics** | nmap, tcpdump, iperf3, mtr, socat, dig, ethtool, ip-full/tc-full, ipset, iptables extras |
-| **opkg** | 6 signed feeds: the official 24.10 `aarch64_cortex-a53` feeds plus this port's core feed (same ABI; tailscale, zerotier, tor, python3 install from upstream) |
-
-Every row is exercised by [`scripts/device-validate.sh`](scripts/device-validate.sh) on the router before a release:
-**102 checks, 99 passed, 0 failed, 3 skipped** on v3.2.3 after a cold power cycle
-([what the skips are](docs/RELEASE-v3.2.3.md#on-device-validation)).
-
-<p align="center">
-  <img alt="Field-notes flow: stock 4.19 kernel → OpenWrt 24.10 → LuCI, VPN, SQM; 102 checks on the router, 0 failed" src="docs/brand/social-preview.png" width="80%">
-</p>
-
-## What stays stock, and what cannot be added
-
-The vendor kernel is a binary with `MODVERSIONS`; its modules import symbols that exist only in that vmlinux, so it is
-never rebuilt. [`scripts/kmod-provides.py`](scripts/kmod-provides.py) reads the device's kernel config and the 136 shipped
-modules and emits the 145 `kmod-*` names the kernel genuinely satisfies — those become `Provides:` of the vendor-kernel
-package, so OpenWrt packages resolve without fake modules. What the kernel **does not** have is listed instead of faked:
-in-kernel WireGuard, nftables/fw4 (so no `pbr`/banIP), `sched-cake`, `xt_policy`/`TPROXY`/`NFLOG`, VXLAN, 802.1Q,
-usb-serial. Details: [Catalog](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Catalog).
-
-## Quick start after the first boot
-
-```sh
-ssh root@192.168.1.1                 # no password until you set one: passwd
-mt6890-bootctl confirm               # disarm the fallback for this slot
-opkg update                          # 6 lists, 6 signatures
-sh /tmp/device-validate.sh -q        # optional: the release validator on your unit
-```
-
-LuCI: `http://192.168.1.1` (and `https://`). Cellular status is under *Status → Cellular*; the APN under
-*Network → Interfaces → wan*. OpenVPN providers: import the `.ovpn` under *VPN → OpenVPN*.
-
-## Documentation
+### Features
 
 | | |
 |---|---|
-| [Installing](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Installing) | one-liner, manual first install from stock, upgrades between releases |
-| [Stock SSH](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Stock-SSH) | how the stock firmware's SSH switch works and the three ways to flip it |
-| [Recovery](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Recovery) | A/B fallback, going back to stock, the things that look broken but are not |
-| [Validating](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Validating) | `device-validate.sh`: what the 102 checks prove |
-| [Catalog](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Catalog) | what is in the image, what installs later, what the kernel cannot do |
-| [Architecture](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Architecture) · [Porting Analysis](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Porting-Analysis) · [Lessons](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Lessons) | the engineering: no-op kernel target, UBI/A/B layout, MIPC, the reverse-engineering record |
-| [Engineering README](docs/README-engineering.md) | hardware table, architecture, build from source, test suites, repository layout |
-| [Release notes](docs/RELEASE-v3.2.3.md) | v3.2.3 — and [`docs/NOTES-v3.2.3.md`](docs/NOTES-v3.2.3.md) for the per-change evidence |
-| [SIP gateway](docs/SIPGW.md) | *fork:* `luci-app-sipgw` — Asterisk with Zadarma/Novofon trunks over TLS+SRTP, LAN phones, prefix routes |
-| [Session notes 2026-12-05](docs/SESSION-NOTES-2026-12-05.md) | *fork:* modem/IMS findings, FXS (Si321x) and the stock voice stack, port bugs, CI plan |
+| 🏠 **Simple interface** | Home, Overview and Network map; one page per task (Internet, Wi‑Fi, Home network, Port forwarding). Engineering pages stay behind **Advanced**. Light and dark, works on a phone. |
+| 📶 **Internet** | 5G and cable WAN on one page with failover. 5G data plan: quota, renewal day, warn or block. Auto-recovery when the internet stops. |
+| 👪 **Home network** | Every device with its name and address: rename, give a fixed address, block internet. Ad blocking in one switch. |
+| 🌍 **VPN routing** | Several OpenVPN connections, each for its own services: Russian sites through a VPN in Russia, Telegram and WhatsApp calls through another. Ready groups from public lists updated weekly (ipverse, itdoginfo, RIPEstat), your own ASNs, networks and domains, kill switch. Everything else goes direct. |
+| ☎️ **VoIP gateway** | Asterisk 20: SIP trunks (Zadarma, Novofon, du, Etisalat), a main PBX (FreePBX, MikoPBX) behind the router, routing by number prefix, SIP phones, call statistics (ASR, ACD) and call-flow diagram. |
+| 📞 **Analog phone** | A normal phone on the FXS port: ring, dial tone, caller ID with name and clock, voicemail with stutter dial tone. |
+| 📊 **Traffic insights** | Which applications and devices use the internet (DPI), by category, today or 7 days. Traffic priority by class: voice first, downloads last. |
+| 🔔 **Telegram** | SMS, missed calls, voicemail and a daily or weekly report from your own bot. |
+| 💬 **SMS** | Read and send SMS from the web page. |
+| 🛟 **Safe updates** | Two firmware slots: an update goes to the idle one and the router falls back if it does not boot. Settings, call history and VPN lists are kept. |
 
-## Build from source
+### Not included
 
-The port is a normal OpenWrt target: copy `target/linux/mt6890` and `package/mt6890-*` into a 24.10.8 tree, populate the
-four `package/vendor/*` packages from **your own** unit's stock dump (the proprietary modules, modem userspace and Wi-Fi
-firmware are never published), `make menuconfig` → *MediaTek MT6890 → Vendor 4.19 kernel → D-Link DWR-2000M A3*,
-`make`. Full steps and the build gates in the
-[Engineering README](docs/README-engineering.md#quickstart) and [Getting Started](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Getting-Started).
+- The analog phone and SMS sending use vendor programs that cannot be shipped. Copy them from **your own** stock
+  firmware with [`scripts/import-stock.sh`](scripts/import-stock.sh) ([SMS](docs/SMS.md), [VoIP](docs/SIPGW.md)).
+  They survive updates.
+- The SIM is used for data. Calls over the cellular network (VoLTE) are not bridged yet.
+- No WireGuard yet: the vendor kernel has no WireGuard module.
 
-## Tests
+<a id="русский"></a>
+## Русский
 
-1,426 mocked host-side cases across the three packages (`mtkmipc` 1009, `sysupgrade` 158, `mtkwifi` 259) plus the
-`kmod-provides`, `publish-feed`, `device-validate` and `install` suites; `scripts/verify-image.py` audits every image
-before it is tagged. Nothing is released without the on-device validator at 0 failed and a cold power cycle.
+D-Link DWR-2000M A3 (MediaTek MT6890, 5G SA/NSA) на OpenWrt 24.10.8. Ядро и прошивка модема стоковые, всё, чем вы
+пользуетесь, новое. Форк основан на [порте Mr-JoE1](https://github.com/Mr-JoE1/openwrt-mt6890), где решена самая
+сложная часть: 5G, Wi‑Fi и обновления A/B на вендорском ядре.
 
-## Privacy & security
+### Возможности
 
-- No vendor binaries, serials, IMEIs, SIM or APN data, Wi-Fi keys or MACs are in this repository or its releases;
-  the release feed is filtered and signed (`scripts/publish-feed.py`).
-- The installer never stores your password and prints every command it is about to run; `--dry-run` changes nothing.
-- The image ships with **no root password** and SSH on the LAN. Set one on first login. Report issues privately per
-  [SECURITY.md](SECURITY.md).
+| | |
+|---|---|
+| 🏠 **Простой интерфейс** | Главная, Обзор и Карта сети; на каждую задачу своя страница (Интернет, Wi‑Fi, Домашняя сеть, Проброс портов). Инженерные страницы спрятаны за кнопкой **Advanced**. Светлая и тёмная тема, работает с телефона. |
+| 📶 **Интернет** | 5G и кабель на одной странице, с резервированием. Пакет трафика 5G: объём, день обновления, предупреждение или блокировка. Авто-восстановление, если интернет пропал. |
+| 👪 **Домашняя сеть** | Все устройства с именем и адресом: переименовать, закрепить адрес, отключить интернет. Блокировка рекламы одним переключателем. |
+| 🌍 **Маршрутизация через VPN** | Несколько OpenVPN-подключений, каждое для своих сервисов: российские сайты через VPN в России, звонки Telegram и WhatsApp через другой. Готовые группы из открытых списков с еженедельным обновлением (ipverse, itdoginfo, RIPEstat), свои ASN, сети и домены, kill switch. Остальное идёт напрямую. |
+| ☎️ **VoIP-шлюз** | Asterisk 20: SIP-транки (Zadarma, Novofon, du, Etisalat), основная АТС (FreePBX, MikoPBX) за роутером, маршрутизация по префиксу номера, SIP-телефоны, статистика звонков (ASR, ACD) и схема прохождения вызовов. |
+| 📞 **Аналоговый телефон** | Обычный телефон в порт FXS: звонок, гудок, номер и имя звонящего с часами, голосовая почта с прерывистым гудком. |
+| 📊 **Анализ трафика** | Какие приложения и устройства расходуют интернет (DPI), по категориям, за сегодня или 7 дней. Приоритет по классу трафика: голос первым, загрузки последними. |
+| 🔔 **Telegram** | SMS, пропущенные звонки, голосовая почта и ежедневный или еженедельный отчёт через ваш бот. |
+| 💬 **SMS** | Чтение и отправка SMS с веб-страницы. |
+| 🛟 **Безопасные обновления** | Два слота прошивки: обновление пишется в свободный, и если оно не загрузится, роутер вернётся на прежнее. Настройки, история звонков и списки VPN сохраняются. |
 
-## Contributing
+### Чего нет
 
-Issues and PRs are welcome — a bug report with `logread`, `mt6890-bootctl status` and the `device-validate.sh` output
-is the fastest path. The rules for changes are in [CONTRIBUTING.md](CONTRIBUTING.md). Other MT6890 / T750 devices
-(Quectel RG500L family) share most of this design; open an issue with your unit's `/proc/mtd` and `uname -a`.
+- Аналоговый телефон и отправка SMS используют вендорские программы, которые нельзя распространять. Скопируйте их из
+  **своей** стоковой прошивки скриптом [`scripts/import-stock.sh`](scripts/import-stock.sh)
+  ([SMS](docs/SMS.md), [VoIP](docs/SIPGW.md)). При обновлениях они сохраняются.
+- SIM-карта используется для данных. Звонки через сотовую сеть (VoLTE) пока не подключены к шлюзу.
+- WireGuard пока нет: в вендорском ядре нет модуля WireGuard.
 
-## Support
+## Screenshots / Скриншоты
 
-This port is built and maintained in spare time, on hardware the vendor abandoned. If it brought your
-router back to life, you can [**buy me a coffee ☕**](https://buymeacoffee.com/mrjo3) — it funds the next
-device teardown. Starring the repo and filing good bug reports helps just as much.
+| | |
+|---|---|
+| <img src="docs/images/screenshots/home.png" alt="Home"><br><sub>Home · Главная</sub> | <img src="docs/images/screenshots/netmap.png" alt="Network map"><br><sub>Network map · Карта сети</sub> |
+| <img src="docs/images/screenshots/voip.png" alt="VoIP"><br><sub>VoIP: call flow · Схема вызовов</sub> | <img src="docs/images/screenshots/voipstats.png" alt="VoIP statistics"><br><sub>Call statistics · Статистика звонков</sub> |
+| <img src="docs/images/screenshots/vpnroute.png" alt="VPN routing"><br><sub>VPN routing · Маршрутизация через VPN</sub> | <img src="docs/images/screenshots/insights.png" alt="Traffic insights"><br><sub>Traffic insights · Анализ трафика</sub> |
+| <img src="docs/images/screenshots/internet.png" alt="Internet"><br><sub>Internet and data plan · Интернет и пакет трафика</sub> | <img src="docs/images/screenshots/lan.png" alt="Home network"><br><sub>Home network · Домашняя сеть</sub> |
+| <img src="docs/images/screenshots/trunks.png" alt="SIP trunks"><br><sub>SIP trunks · SIP-транки</sub> | <img src="docs/images/screenshots/qos.png" alt="Traffic priority"><br><sub>Traffic priority · Приоритет трафика</sub> |
+| <img src="docs/images/screenshots/overview-dark.png" alt="Dark theme"><br><sub>Dark theme · Тёмная тема</sub> | <img src="docs/images/screenshots/mobile.png" alt="Phone" width="45%"><br><sub>On a phone · С телефона</sub> |
 
-<div align="center">
-<a href="https://buymeacoffee.com/mrjo3" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="54" width="231"></a>
-</div>
+<a id="install"></a>
+## Install / Установка
 
-## License
+Files are on the [Releases](https://github.com/roysbike/openwrt-mt6890/releases/latest) page.
+Файлы на странице [Releases](https://github.com/roysbike/openwrt-mt6890/releases/latest).
 
-MIT for everything in this repository. The vendor kernel, modules, modem stack and Wi-Fi firmware keep their original
-licenses and are not distributed here. Port by Maher ([@Mr-JoE1](https://github.com/Mr-JoE1)). Not affiliated with
-D-Link or MediaTek.
+| You have / У вас | Do / Что делать |
+|---|---|
+| **This fork or the Mr-JoE1 port** · Этот форк или порт Mr-JoE1 | **System → Backup / Flash firmware → Flash image**, file `…-sysupgrade.bin`, keep settings. The update goes to the idle slot. · Файл `…-sysupgrade.bin`, с сохранением настроек. Пишется в свободный слот. |
+| **Stock D-Link firmware** · Стоковая прошивка D-Link | From a PC on the router's LAN: · С компьютера в сети роутера: <br>`curl -fsSL https://raw.githubusercontent.com/roysbike/openwrt-mt6890/main/scripts/install.sh \| sh` <br>It turns on SSH on the stock firmware, checks the image and writes the idle slot; the stock firmware stays in the other one. · Включает SSH в стоке, проверяет образ и пишет свободный слот; сток остаётся во втором. |
+| **Stock web UI** (experimental) · Стоковый веб-интерфейс (экспериментально) | **Firmware upgrade**, file `…-stock-webui.tar.gz`. Untested: use the installer above if you can. · Файл `…-stock-webui.tar.gz`. Не проверено: по возможности используйте установщик выше. |
 
-<div align="center">
-<br>
-<sub>Built for a router the vendor left behind.</sub>
-</div>
+Back to stock: the other slot still has it ([Recovery](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Recovery)).
+Вернуться на сток: он остаётся во втором слоте ([Recovery](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Recovery)).
+
+## Build / Сборка
+
+```sh
+scripts/build-image.sh          # downloads the OpenWrt SDK and the base image, writes out/
+python3 scripts/check-image.py out
+```
+
+The image is the upstream release image (pinned by sha256 in [`image/base.env`](image/base.env)) with the packages in
+[`image/packages-remove.txt`](image/packages-remove.txt) removed, [`image/packages-add.txt`](image/packages-add.txt)
+installed from the official OpenWrt feeds and this repository's files added. Nothing vendor-specific is added.
+
+Образ собирается из релизного образа порта (sha256 в [`image/base.env`](image/base.env)): удаляются пакеты из
+`packages-remove.txt`, ставятся пакеты из `packages-add.txt` с официальных фидов OpenWrt и добавляются файлы этого
+репозитория.
+
+**CI** ([`.github/workflows`](.github/workflows)): on every push: lint (shell, JavaScript, JSON, secrets), host
+tests, image build and checks. A tag `vX.Y.Z` equal to [`VERSION`](VERSION) publishes a release.
+На каждый push: проверки, тесты, сборка образа. Тег `vX.Y.Z`, совпадающий с `VERSION`, публикует релиз.
+
+## Documentation / Документация
+
+- [VoIP gateway](docs/SIPGW.md) · [VPN routing](docs/VPN-ROUTING.md) · [SMS](docs/SMS.md)
+- [Engineering notes](docs/README-engineering.md) · [Upstream README](docs/UPSTREAM-README.md) · [Security](SECURITY.md)
+
+## Credits / Благодарности
+
+The OpenWrt port for this router is the work of [Mr-JoE1](https://github.com/Mr-JoE1/openwrt-mt6890).
+UI theme based on [UniWRT](https://github.com/ox1d3x3/uniwrt-luci). Lists: [ipverse/rir-ip](https://github.com/ipverse/rir-ip),
+[itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains), RIPEstat. DPI: [Netify](https://www.netify.ai/).
+
+Not affiliated with D-Link. · Не связан с D-Link. · [MIT](LICENSE)

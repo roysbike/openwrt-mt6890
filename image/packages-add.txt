@@ -1,0 +1,29 @@
+# Added from the official OpenWrt 24.10.8 feeds (aarch64_cortex-a53).
+# VoIP gateway (luci-app-sipgw): Asterisk with PJSIP, SRTP, voicemail, CDR,
+# AudioSocket for the analog-phone bridge (sipgw-fxs)
+asterisk
+asterisk-pjsip
+asterisk-res-srtp
+asterisk-res-rtp-asterisk
+asterisk-res-timing-pthread
+asterisk-bridge-simple
+asterisk-codec-alaw
+asterisk-codec-ulaw
+asterisk-codec-g722
+asterisk-codec-gsm
+asterisk-codec-opus
+asterisk-format-gsm
+asterisk-format-wav
+asterisk-app-voicemail
+asterisk-app-stack
+asterisk-app-userevent
+asterisk-app-senddtmf
+asterisk-app-audiosocket
+asterisk-res-audiosocket
+asterisk-res-convert
+asterisk-cdr
+asterisk-cdr-csv
+asterisk-sounds
+alsa-utils
+# Traffic insights (DPI)
+netifyd

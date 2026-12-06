@@ -30,7 +30,7 @@ for g in CORE LUCI VPN QOS DNS DIAG RES; do
 done
 check "ids unique" [ "$(sort "$T/ids" | uniq -d | wc -l)" -eq 0 ]
 check "ids well-formed" [ "$(grep -Evc '^[A-Z]+-[A-Za-z0-9.-]+$' "$T/ids")" -eq 0 ]
-for i in CORE-00 CORE-01 LUCI-sqm-menu VPN-ovpn-tun QOS-sqm-waniface; do
+for i in CORE-00 CORE-01 LUCI-adblock-menu VPN-ovpn-tun QOS-sqm-waniface; do
 	check "id $i" grep -qx "$i" "$T/ids"
 done
 # V1c regressions
@@ -100,8 +100,8 @@ done <"$T/paths.u"
 check "all tested paths exist in verify-rootfs (missing $missing)" [ "$missing" -eq 0 ]
 
 # --- content facts
-check "release stamp v3.2.3" grep -qx 'MT6890_PORT_VERSION=v3.2.3' "$ROOT/etc/mt6890_release"
-check "feed line in distfeeds" grep -qxF 'src/gz mt6890_core https://github.com/Mr-JoE1/openwrt-mt6890/releases/download/v3.2.3' "$ROOT/etc/opkg/distfeeds.conf"
+check "base release stamp v3.2.3" grep -qx 'MT6890_PORT_VERSION=v3.2.3' "$ROOT/etc/mt6890_release"
+check "fork release stamp" grep -q '^FORK_VERSION=v' "$ROOT/etc/mt6890_fork_release"
 check "sqm simple.qos" grep -q "option script 'simple.qos'" "$ROOT/etc/config/sqm"
 check "sqm fq_codel" grep -q "option qdisc 'fq_codel'" "$ROOT/etc/config/sqm"
 check "hdp 5053" grep -Eq 'listen_port.*5053' "$ROOT/etc/config/https-dns-proxy"
@@ -109,7 +109,7 @@ check "hdp 5054" grep -Eq 'listen_port.*5054' "$ROOT/etc/config/https-dns-proxy"
 check "wireless.js mtwifi" grep -q "hwtype=='mtwifi'" "$ROOT/www/luci-static/resources/view/network/wireless.js"
 check "libstdc++ link target" [ "$(readlink "$ROOT/usr/lib/libstdc++.so.6")" = libstdc++.so.6.0.32 ]
 check "openvpn controller names openvpn" grep -q '"openvpn"' "$ROOT/usr/lib/lua/luci/controller/openvpn.lua"
-for app in strongswan-swanctl sqm mwan3 ttyd commands vnstat2 https-dns-proxy adblock acme watchcat mt6890; do
+for app in mwan3 ttyd commands https-dns-proxy adblock acme watchcat mt6890; do
 	p=$(sed -n "s/^$app:\(.*\)\$/\1/p;s/^APPS=\"$app:\(.*\)\$/\1/p" "$S" | head -n 1)
 	[ -n "$p" ] && check "menu.d $app lists $p" grep -q "$p" "$ROOT/usr/share/luci/menu.d/luci-app-$app.json" || bad "app table has $app"
 done
