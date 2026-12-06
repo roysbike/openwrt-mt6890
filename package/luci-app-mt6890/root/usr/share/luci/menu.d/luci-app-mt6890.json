@@ -114,5 +114,44 @@
 				"luci-app-mt6890-lan"
 			]
 		}
+	},
+	"admin/network/internet": {
+		"title": "Internet",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "mt6890/internet"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-internet"
+			]
+		}
+	},
+	"admin/network/wifi": {
+		"title": "Wi-Fi",
+		"order": 6,
+		"action": {
+			"type": "view",
+			"path": "mt6890/wifi"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-wifi"
+			]
+		}
+	},
+	"admin/network/portfw": {
+		"title": "Port forwarding",
+		"order": 7,
+		"action": {
+			"type": "view",
+			"path": "mt6890/portfw"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-portfw"
+			]
+		}
 	}
 }

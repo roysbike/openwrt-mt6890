@@ -153,5 +153,69 @@
 				"firewall"
 			]
 		}
+	},
+	"luci-app-mt6890-internet": {
+		"description": "Grant access to the Internet overview (5G, cable, DNS provider)",
+		"read": {
+			"ubus": {
+				"luci.mt6890": [
+					"status",
+					"ports"
+				],
+				"network.interface": [
+					"dump"
+				]
+			},
+			"uci": [
+				"ethwan",
+				"https-dns-proxy"
+			]
+		},
+		"write": {
+			"uci": [
+				"https-dns-proxy"
+			]
+		}
+	},
+	"luci-app-mt6890-wifi": {
+		"description": "Grant access to the simple Wi-Fi page",
+		"read": {
+			"ubus": {
+				"iwinfo": [
+					"info",
+					"assoclist"
+				]
+			},
+			"uci": [
+				"wireless"
+			]
+		},
+		"write": {
+			"uci": [
+				"wireless"
+			]
+		}
+	},
+	"luci-app-mt6890-portfw": {
+		"description": "Grant access to the simple port forwarding page",
+		"read": {
+			"ubus": {
+				"luci-rpc": [
+					"getDHCPLeases"
+				],
+				"network.interface": [
+					"dump"
+				]
+			},
+			"uci": [
+				"firewall",
+				"dhcp"
+			]
+		},
+		"write": {
+			"uci": [
+				"firewall"
+			]
+		}
 	}
 }
