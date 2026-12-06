@@ -27,6 +27,7 @@ const GROUPS = [
 		[ 'admin/home', _('Home') ]
 	] },
 	{ id: 'internet', title: _('Internet'), pages: [
+		[ 'admin/network/home', _('Home network') ],
 		[ 'admin/network/ethwan', _('Ethernet WAN') ],
 		[ 'admin/status/mwan3', _('Failover status') ],
 		[ 'admin/network/network', _('Interfaces') ],

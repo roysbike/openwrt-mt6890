@@ -101,5 +101,18 @@
 				"luci-app-mt6890-traffic"
 			]
 		}
+	},
+	"admin/network/home": {
+		"title": "Home network",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "mt6890/lan"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-lan"
+			]
+		}
 	}
 }

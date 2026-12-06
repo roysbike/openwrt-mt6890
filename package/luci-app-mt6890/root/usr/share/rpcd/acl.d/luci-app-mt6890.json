@@ -122,5 +122,36 @@
 				]
 			}
 		}
+	},
+	"luci-app-mt6890-lan": {
+		"description": "Grant access to the home network page (devices, fixed addresses, blocking)",
+		"read": {
+			"ubus": {
+				"luci.mt6890": [
+					"clients"
+				],
+				"luci-rpc": [
+					"getDHCPLeases",
+					"getHostHints"
+				],
+				"iwinfo": [
+					"devices",
+					"info",
+					"assoclist"
+				]
+			},
+			"uci": [
+				"network",
+				"dhcp",
+				"firewall"
+			]
+		},
+		"write": {
+			"uci": [
+				"network",
+				"dhcp",
+				"firewall"
+			]
+		}
 	}
 }
