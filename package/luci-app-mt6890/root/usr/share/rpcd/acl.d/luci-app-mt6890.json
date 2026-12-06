@@ -103,5 +103,19 @@
 				"sqm"
 			]
 		}
+	},
+	"luci-app-mt6890-traffic": {
+		"description": "Grant access to traffic statistics",
+		"read": {
+			"ubus": {
+				"luci.mt6890": [
+					"rates",
+					"traffic"
+				],
+				"luci-rpc": [
+					"getHostHints"
+				]
+			}
+		}
 	}
 }

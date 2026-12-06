@@ -34,7 +34,7 @@ const GROUPS = [
 		[ 'admin/network/firewall', _('Firewall') ],
 		[ 'admin/network/qos', _('Traffic classes') ],
 		[ 'admin/network/sqm', _('Speed limits (SQM)') ],
-		[ 'admin/status/vnstat2', _('Traffic statistics') ],
+		[ 'admin/network/traffic', _('Traffic statistics') ],
 		[ 'admin/network/diagnostics', _('Diagnostics') ]
 	] },
 	{ id: 'wifi', title: _('Wi-Fi'), pages: [

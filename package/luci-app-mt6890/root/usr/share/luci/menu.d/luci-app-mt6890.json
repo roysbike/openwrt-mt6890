@@ -69,5 +69,18 @@
 				"mt6890-qos": true
 			}
 		}
+	},
+	"admin/network/traffic": {
+		"title": "Traffic",
+		"order": 27,
+		"action": {
+			"type": "view",
+			"path": "mt6890/traffic"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-traffic"
+			]
+		}
 	}
 }

@@ -173,3 +173,17 @@ facetime, zoom, meet, teams, wifi_calling), extra UDP ports, priority TCP ports,
 per-device class by MAC (`config device`, priority = AF42, background = CS1; calls from a background
 device stay EF). Verified through the page: upload 42 -> 41 Mbit/s reshaped the HTB root, a device
 row produced its `-m mac` rule.
+
+## 12. Traffic page (replaces vnStat Graphs)
+
+Internet > Traffic statistics now opens `view/mt6890/traffic.js`: Grafana-style dark panels drawn with
+uPlot 1.6.32 (MIT, bundled unmodified in `htdocs/luci-static/resources/uplot/`, ~53 KB, canvas):
+download/upload now (2 s polls of the uplink byte counters, `luci.mt6890 rates`, includes the
+Ethernet WAN in failover mode), today / this month with a month estimate, live chart of the last
+5 minutes, 5G WAN history from vnStat with 24 h (5-minute average rate) / 4 days (per hour) /
+30 days (per day) / 12 months ranges, top devices and top applications from nlbwmon
+(`luci.mt6890 traffic`). The old vnStat2 and nlbwmon pages stay under More.
+
+vnStat and nlbwmon keep their databases in `/var` (RAM): `mt6890-trafficdb` copies them to
+`/etc/traffic-db` hourly (cron, minute 7) and at shutdown (STOP=95), and restores them at boot
+before the daemons (START=55). `/etc/traffic-db/` is kept across sysupgrade.

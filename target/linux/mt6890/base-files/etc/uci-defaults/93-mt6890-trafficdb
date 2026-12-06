@@ -1,0 +1,7 @@
+#!/bin/sh
+# hourly save of the traffic statistics (see /usr/sbin/mt6890-trafficdb)
+grep -q mt6890-trafficdb /etc/crontabs/root 2>/dev/null ||
+	echo '7 * * * * /usr/sbin/mt6890-trafficdb save' >> /etc/crontabs/root
+/etc/init.d/mt6890-trafficdb enable
+grep -qxF /etc/traffic-db/ /etc/sysupgrade.conf || echo /etc/traffic-db/ >> /etc/sysupgrade.conf
+exit 0

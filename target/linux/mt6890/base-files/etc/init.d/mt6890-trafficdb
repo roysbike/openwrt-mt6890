@@ -1,0 +1,8 @@
+#!/bin/sh /etc/rc.common
+# Restore vnStat / nlbwmon databases from flash before they start (60),
+# save them after they stopped at shutdown. See /usr/sbin/mt6890-trafficdb.
+START=55
+STOP=95
+
+start() { /usr/sbin/mt6890-trafficdb restore; }
+stop() { /usr/sbin/mt6890-trafficdb save; }
