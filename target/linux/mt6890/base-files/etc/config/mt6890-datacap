@@ -1,0 +1,12 @@
+# 5G data plan (fork addition). Edited on LuCI Network > Internet.
+# limited 0 = unlimited plan: usage is still counted and shown.
+config datacap 'main'
+	option limited '0'
+	# GB in the plan, per period
+	option quota_gb ''
+	# day of month the plan renews (1-28)
+	option reset_day '1'
+	# warn (Telegram, if set up) at this share of the quota
+	option warn_pct '80'
+	# when it is used up: notify | block (stop internet over 5G)
+	option action 'notify'

@@ -274,7 +274,7 @@ method_ports() {
 
 case "$1" in
 list)
-	printf '{"status":{},"clients":{},"qos":{},"dpi":{},"ports":{}}\n'
+	printf '{"status":{},"clients":{},"qos":{},"dpi":{},"ports":{},"datacap":{},"datacap_reset":{}}\n'
 	;;
 call)
 	case "$2" in
@@ -283,6 +283,8 @@ call)
 	qos) method_qos ;;
 	dpi) method_dpi ;;
 	ports) method_ports ;;
+	datacap) /usr/sbin/mt6890-datacap tick >/dev/null 2>&1; /usr/sbin/mt6890-datacap status ;;
+	datacap_reset) /usr/sbin/mt6890-datacap reset >/dev/null 2>&1; echo '{"ok":true}' ;;
 	*)
 		printf '{"error":"Method not found"}\n'
 		exit 1

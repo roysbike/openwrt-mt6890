@@ -1,0 +1,118 @@
+#!/bin/sh
+# 5G data usage for the current plan period (fork addition).
+#   mt6890-datacap tick     cron, every 5 min: add the byte counter delta
+#   mt6890-datacap save     cron hourly + shutdown: copy the state to flash
+#   mt6890-datacap status   JSON for LuCI
+#   mt6890-datacap reset    start counting from zero now
+# Counts the 5G interface (network 'wan' l3_device) rx+tx. State in RAM
+# (/var/run/datacap), saved to flash once an hour, so a power cut loses at
+# most an hour of counting. Over the quota with action=block, forwarding out
+# of the 5G interface is rejected until the next period or until the limit is
+# raised / switched off.
+. /lib/functions.sh
+. /usr/share/libubox/jshn.sh
+
+RUN=/var/run/datacap
+FLASH=/etc/mt6890-datacap.state
+CHAIN=mt6890_datacap
+
+cfg() { config_load mt6890-datacap; config_get_bool LIMITED main limited 0; config_get QUOTA main quota_gb
+	config_get DAY main reset_day 1; config_get WARN main warn_pct 80; config_get ACTION main action notify
+	case "$QUOTA" in ''|*[!0-9.]*) QUOTA="" ;; esac
+	case "$DAY" in ''|*[!0-9]*) DAY=1 ;; esac; [ "$DAY" -ge 1 ] && [ "$DAY" -le 28 ] || DAY=1
+	case "$WARN" in ''|*[!0-9]*) WARN=80 ;; esac; }
+
+# start of the current period (epoch): the last reset_day at 00:00 local time
+period_start() {
+	local y m d
+	y=$(date +%Y); m=$(date +%m); d=$(date +%d); m=${m#0}; d=${d#0}
+	if [ "$d" -lt "$DAY" ]; then m=$((m - 1)); [ "$m" -lt 1 ] && { m=12; y=$((y - 1)); }; fi
+	date -d "$(printf '%04d-%02d-%02d 00:00:00' "$y" "$m" "$DAY")" +%s
+}
+period_end() {
+	local y m
+	y=$(date -d "@$1" +%Y); m=$(date -d "@$1" +%m); m=${m#0}; m=$((m + 1)); [ "$m" -gt 12 ] && { m=1; y=$((y + 1)); }
+	date -d "$(printf '%04d-%02d-%02d 00:00:00' "$y" "$m" "$DAY")" +%s
+}
+
+load() {
+	START=0 USED=0 LAST=0 DEV="" WARNED=0 FULL=0
+	[ -s "$RUN" ] || { [ -s "$FLASH" ] && cp "$FLASH" "$RUN"; }
+	[ -s "$RUN" ] && . "$RUN"
+}
+store() {
+	printf 'START=%s\nUSED=%s\nLAST=%s\nDEV=%s\nWARNED=%s\nFULL=%s\n' "$START" "$USED" "$LAST" "$DEV" "$WARNED" "$FULL" > "$RUN.tmp" && mv -f "$RUN.tmp" "$RUN"
+}
+quota_bytes() { [ -n "$QUOTA" ] && awk -v g="$QUOTA" 'BEGIN { printf "%.0f", g * 1000000000 }'; }
+
+notify() { # <title> <text>
+	[ -x /usr/libexec/mt6890-telegram/tg.uc ] || [ -f /usr/libexec/mt6890-telegram/tg.uc ] || return 0
+	ucode /usr/libexec/mt6890-telegram/tg.uc say "$1" "$2" >/dev/null 2>&1
+}
+gb() { awk -v b="$1" 'BEGIN { printf "%.2f GB", b / 1000000000 }'; }
+
+block() {
+	iptables -w -N "$CHAIN" 2>/dev/null
+	iptables -w -C FORWARD -j "$CHAIN" 2>/dev/null || iptables -w -I FORWARD 1 -j "$CHAIN"
+	iptables -w -F "$CHAIN"
+	if [ "$1" = on ] && [ -n "$DEV" ]; then
+		iptables -w -A "$CHAIN" -o "$DEV" -j REJECT
+	fi
+}
+
+tick() {
+	cfg; load
+	local ps now dev cur q
+	ps=$(period_start)
+	if [ "$START" != "$ps" ]; then
+		[ "$START" != 0 ] && [ "$USED" -gt 0 ] && notify "New data period" "The plan renewed. Used last period: $(gb "$USED")."
+		START=$ps USED=0 WARNED=0 FULL=0
+	fi
+	json_load "$(ubus call network.interface.wan status 2>/dev/null)" 2>/dev/null
+	json_get_var dev l3_device
+	if [ -n "$dev" ] && [ -r "/sys/class/net/$dev/statistics/rx_bytes" ]; then
+		cur=$(( $(cat "/sys/class/net/$dev/statistics/rx_bytes") + $(cat "/sys/class/net/$dev/statistics/tx_bytes") ))
+		# counters restart with the interface / a reboot: then count from zero
+		if [ "$dev" = "$DEV" ] && [ "$cur" -ge "$LAST" ]; then USED=$((USED + cur - LAST)); fi
+		LAST=$cur DEV=$dev
+	fi
+	q=$(quota_bytes)
+	if [ "$LIMITED" = 1 ] && [ -n "$q" ] && [ "$q" -gt 0 ]; then
+		if [ "$WARNED" = 0 ] && [ $((USED * 100 / q)) -ge "$WARN" ] && [ "$USED" -lt "$q" ]; then
+			WARNED=1; notify "Data plan ${WARN}% used" "Used $(gb "$USED") of ${QUOTA} GB. Renews on day $DAY."
+		fi
+		if [ "$USED" -ge "$q" ]; then
+			if [ "$FULL" = 0 ]; then
+				FULL=1
+				if [ "$ACTION" = block ]; then notify "Data plan used up" "Used $(gb "$USED") of ${QUOTA} GB. Internet over 5G is stopped until day $DAY (or raise the limit)."
+				else notify "Data plan used up" "Used $(gb "$USED") of ${QUOTA} GB. Renews on day $DAY; the operator may slow down or charge extra."; fi
+			fi
+		else FULL=0; fi
+	else FULL=0; fi
+	if [ "$FULL" = 1 ] && [ "$ACTION" = block ]; then block on; else block off; fi
+	store
+}
+
+case "$1" in
+tick) tick ;;
+save) [ -s "$RUN" ] && { cmp -s "$RUN" "$FLASH" || cp "$RUN" "$FLASH"; } ;;
+reset) cfg; load; START=$(period_start) USED=0 WARNED=0 FULL=0; store; cp "$RUN" "$FLASH"; block off ;;
+status)
+	cfg; load
+	[ "$START" = 0 ] && START=$(period_start)
+	json_init
+	json_add_boolean limited "$LIMITED"
+	json_add_string quota_gb "$QUOTA"
+	json_add_int reset_day "$DAY"
+	json_add_int warn_pct "$WARN"
+	json_add_string action "$ACTION"
+	json_add_string used "$USED"
+	json_add_int period_start "$START"
+	json_add_int period_end "$(period_end "$START")"
+	# dates in the router's time zone (the browser's may differ)
+	json_add_string start_date "$(date -d "@$START" '+%-d %b')"
+	json_add_string end_date "$(date -d "@$(period_end "$START")" '+%-d %b')"
+	json_add_boolean blocked "$([ "$FULL" = 1 ] && [ "$ACTION" = block ] && echo 1 || echo 0)"
+	json_dump ;;
+*) echo "usage: $0 tick|save|status|reset" >&2; exit 1 ;;
+esac

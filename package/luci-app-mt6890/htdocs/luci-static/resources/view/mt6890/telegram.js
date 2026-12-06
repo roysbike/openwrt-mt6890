@@ -100,6 +100,8 @@ return view.extend({
 		o.default = '1';
 		o = s.taboption('what', form.Flag, 'voicemail', _('Voicemail'), _('A note for each new message in the voicemail box.'));
 		o.default = '1';
+		o = s.taboption('what', form.Flag, 'events', _('Router events'), _('Data plan warnings (80% used, used up, renewed).'));
+		o.default = '1';
 		o = s.taboption('what', form.ListValue, 'interval', _('Check every'));
 		[ [ '15', _('15 seconds') ], [ '30', _('30 seconds') ], [ '60', _('1 minute') ], [ '300', _('5 minutes') ] ].forEach(function(x) { o.value(x[0], x[1]); });
 		o.default = '30';

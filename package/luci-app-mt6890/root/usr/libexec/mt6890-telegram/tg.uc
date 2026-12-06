@@ -244,6 +244,15 @@ if (mode == 'test') {
 	exit(0);
 }
 
+/* say <title> <text>: a router event (data plan, ...), only when enabled
+   and the "router events" switch is not off */
+if (mode == 'say') {
+	if (cfg.enabled != '1' || cfg.events == '0') exit(0);
+	let r = send(msg('📶', ARGV[1] || 'Router', [], ARGV[2] || ''));
+	print(sprintf('%J\n', { ok: !!r.ok }));
+	exit(0);
+}
+
 /* run: one forwarding pass */
 let st = load_state(), first = !st;
 st = st || { sms: [], vm: [], cdr: 0 };

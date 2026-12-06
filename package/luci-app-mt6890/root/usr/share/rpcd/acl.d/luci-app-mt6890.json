@@ -165,7 +165,8 @@
       "ubus": {
         "luci.mt6890": [
           "status",
-          "ports"
+          "ports",
+          "datacap"
         ],
         "network.interface": [
           "dump"
@@ -173,13 +174,20 @@
       },
       "uci": [
         "ethwan",
-        "https-dns-proxy"
+        "https-dns-proxy",
+        "mt6890-datacap"
       ]
     },
     "write": {
       "uci": [
-        "https-dns-proxy"
-      ]
+        "https-dns-proxy",
+        "mt6890-datacap"
+      ],
+      "ubus": {
+        "luci.mt6890": [
+          "datacap_reset"
+        ]
+      }
     }
   },
   "luci-app-mt6890-wifi": {

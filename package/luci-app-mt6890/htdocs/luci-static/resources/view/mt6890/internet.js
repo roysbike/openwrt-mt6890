@@ -16,6 +16,11 @@
 var callCell = rpc.declare({ object: 'luci.mt6890', method: 'status' });
 var callPorts = rpc.declare({ object: 'luci.mt6890', method: 'ports', expect: { ports: [] } });
 var callIfaces = rpc.declare({ object: 'network.interface', method: 'dump', expect: { interface: [] } });
+var callCap = rpc.declare({ object: 'luci.mt6890', method: 'datacap', expect: { '': {} } });
+var callCapReset = rpc.declare({ object: 'luci.mt6890', method: 'datacap_reset' });
+
+function gb(b) { b = +b || 0; return b >= 1e9 ? (b / 1e9).toFixed(b >= 1e11 ? 0 : 1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+function day(ts) { return new Date(ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
 
 var OPERATORS = {
 	'42402': 'Etisalat (e&)', '42403': 'du',
@@ -46,7 +51,9 @@ var CSS = [
 	'.in-pill{display:inline-block;font-size:12px;font-weight:600;padding:1px 9px;border-radius:10px;background:#e6f6ec;color:#1f8a4c}',
 	'.in-pill.bk{background:#eef1f5;color:#4b5563}.in-pill.dn{background:#fde8e8;color:#c0262d}',
 	'.in-bars{display:inline-flex;gap:2px;align-items:flex-end;height:13px;margin-left:6px;vertical-align:middle}',
-	'.in-bars i{width:4px;background:#c3c9d2;border-radius:1px}.in-bars i.f{background:#2fb565}'
+	'.in-bars i{width:4px;background:#c3c9d2;border-radius:1px}.in-bars i.f{background:#2fb565}',
+	'.in-meter{height:8px;border-radius:4px;background:var(--u-surface-2,#eef1f5);overflow:hidden;margin-top:10px}',
+	'.in-meter i{display:block;height:100%;border-radius:4px;background:#2fb565}.in-meter i.w{background:#f2a600}.in-meter i.c{background:#dc3c3d}'
 ].join('\n');
 
 function netName(a) { return { 'NR-SA': '5G SA', 'NR-NSA': '5G NSA', 'LTE': '4G LTE' }[a] || a || '—'; }
@@ -65,10 +72,10 @@ function iface(list, n) { return list.filter(function(i) { return i.interface ==
 function ip4(i) { return i && i['ipv4-address'] && i['ipv4-address'][0] ? i['ipv4-address'][0].address : null; }
 
 return view.extend({
-	load: function() { return Promise.all([ uci.load('ethwan'), uci.load('https-dns-proxy') ]).catch(function() {}); },
+	load: function() { return Promise.all([ uci.load('ethwan'), uci.load('https-dns-proxy'), L.resolveDefault(uci.load('mt6890-datacap'), null) ]).catch(function() {}); },
 
 	gather: function() {
-		return Promise.all([ L.resolveDefault(callCell(), {}), L.resolveDefault(callPorts(), []), L.resolveDefault(callIfaces(), []) ]);
+		return Promise.all([ L.resolveDefault(callCell(), {}), L.resolveDefault(callPorts(), []), L.resolveDefault(callIfaces(), []), L.resolveDefault(callCap(), null) ]);
 	},
 
 	dnsNow: function() {
@@ -92,6 +99,57 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button-positive', 'click': function() {
 					var ks = sel.value.split(','), secs = uci.sections('https-dns-proxy', 'https-dns-proxy');
 					secs.slice(0, 2).forEach(function(s, i) { uci.set('https-dns-proxy', s['.name'], 'resolver_url', DOH[ks[i] || ks[0]][1]); });
+					ui.hideModal();
+					return uci.save().then(function() { return ui.changes.apply(true); });
+				} }, [ _('Save') ])
+			])
+		]);
+	},
+
+	editCap: function(cap) {
+		var lim = cap.limited;
+		var mk = function(v, t) { return E('label', { 'style': 'margin-right:18px' }, [ E('input', { 'type': 'radio', 'name': 'cap-l', 'value': v, 'checked': (v == '1') == !!lim ? '' : null }), ' ', t ]); };
+		var unl = mk('0', _('Unlimited')), lmt = mk('1', _('Limited'));
+		var quota = E('input', { 'class': 'cbi-input-text', 'type': 'number', 'min': '1', 'step': '1', 'style': 'width:8em', 'value': cap.quota_gb || '', 'placeholder': '100' });
+		var dsel = E('select', { 'class': 'cbi-input-select', 'style': 'width:8em' });
+		for (var i = 1; i <= 28; i++) dsel.appendChild(E('option', { 'value': i, 'selected': i == (cap.reset_day || 1) ? '' : null }, [ String(i) ]));
+		var warn = E('select', { 'class': 'cbi-input-select', 'style': 'width:8em' }, [ 50, 70, 80, 90 ].map(function(p) {
+			return E('option', { 'value': p, 'selected': p == (cap.warn_pct || 80) ? '' : null }, [ p + '%' ]); }));
+		var act = E('select', { 'class': 'cbi-input-select' }, [ [ 'notify', _('Only tell me') ], [ 'block', _('Stop internet over 5G') ] ].map(function(a) {
+			return E('option', { 'value': a[0], 'selected': a[0] == (cap.action || 'notify') ? '' : null }, [ a[1] ]); }));
+		var err = E('p', { 'style': 'color:#c0262d' });
+		var row = function(t, w, d) {
+			return E('div', { 'class': 'cbi-value' }, [ E('label', { 'class': 'cbi-value-title' }, [ t ]),
+				E('div', { 'class': 'cbi-value-field' }, [ w, d ? E('div', { 'class': 'cbi-value-description' }, [ d ]) : '' ]) ]);
+		};
+		var limRows = E('div', [
+			row(_('Data in the plan'), E('span', [ quota, ' GB' ])),
+			row(_('Warn at'), warn, _('A Telegram message when this much is used (if Telegram is set up).')),
+			row(_('When it is used up'), act, _('"Stop" keeps the router and home network working; only internet over 5G stops until the plan renews.'))
+		]);
+		var sync = function() { limRows.style.display = lmt.querySelector('input').checked ? '' : 'none'; };
+		[ unl, lmt ].forEach(function(l) { l.querySelector('input').addEventListener('change', sync); });
+		sync();
+		ui.showModal(_('5G data plan'), [
+			E('p', [ _('Usage is counted on the 5G connection for each billing period. With an unlimited plan it is only shown.') ]),
+			row(_('Plan'), E('div', [ unl, lmt ])),
+			row(_('Renews on day'), dsel, _('Day of the month your operator starts a new period.')),
+			limRows, err,
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'style': 'float:left', 'click': function() {
+					if (!confirm(_('Start counting from zero now?'))) return;
+					return callCapReset().then(function() { ui.hideModal(); location.reload(); });
+				} }, [ _('Reset counter') ]),
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, [ _('Cancel') ]), ' ',
+				E('button', { 'class': 'btn cbi-button-positive', 'click': function() {
+					var l = lmt.querySelector('input').checked;
+					if (l && !(+quota.value >= 1)) return err.textContent = _('How many GB are in the plan?');
+					if (!uci.get('mt6890-datacap', 'main')) uci.add('mt6890-datacap', 'datacap', 'main');
+					uci.set('mt6890-datacap', 'main', 'limited', l ? '1' : '0');
+					uci.set('mt6890-datacap', 'main', 'quota_gb', l ? String(Math.round(+quota.value)) : '');
+					uci.set('mt6890-datacap', 'main', 'reset_day', dsel.value);
+					uci.set('mt6890-datacap', 'main', 'warn_pct', warn.value);
+					uci.set('mt6890-datacap', 'main', 'action', act.value);
 					ui.hideModal();
 					return uci.save().then(function() { return ui.changes.apply(true); });
 				} }, [ _('Save') ])
@@ -143,6 +201,19 @@ return view.extend({
 						E('p', { 'style': 'margin:12px 0 0' }, [ E('a', { 'href': L.url('admin/network/ethwan') }, [ _('Ports and cable internet →') ]) ])
 					])
 				];
+				var cap = r[3];
+				if (cap && cap.period_start) {
+					var q = cap.limited && +cap.quota_gb ? +cap.quota_gb * 1e9 : 0, used = +cap.used || 0, pc = q ? Math.min(100, used * 100 / q) : 0;
+					cards.splice(1, 0, E('div', { 'class': 'cbi-section in-card' }, [
+						E('div', { 'class': 'in-head' }, [ E('h3', { 'style': 'margin:0' }, [ _('5G data plan') ]),
+							E('button', { 'class': 'btn cbi-button-action', 'click': ui.createHandlerFn(self, 'editCap', cap) }, [ _('Change') ]) ]),
+						E('div', { 'class': 'in-big' }, [ q ? _('%s of %s GB').format(gb(used), cap.quota_gb) : _('%s used').format(gb(used)) ]),
+						E('div', { 'class': 'in-sub' }, [ q ? _('Renews %s · %s left').format((cap.end_date || day(cap.period_end)), gb(Math.max(0, q - used)))
+							: _('Unlimited plan · since %s, renews %s').format((cap.start_date || day(cap.period_start)), (cap.end_date || day(cap.period_end))) ]),
+						q ? E('div', { 'class': 'in-meter' }, [ E('i', { 'class': pc >= 100 ? 'c' : pc >= (+cap.warn_pct || 80) ? 'w' : '', 'style': 'width:' + pc.toFixed(1) + '%' }) ]) : '',
+						cap.blocked ? E('p', { 'style': 'margin:10px 0 0;color:#c0262d;font-weight:600' }, [ _('Used up: internet over 5G is stopped until the plan renews.') ]) : ''
+					]));
+				}
 				if (hasDoh) {
 					var d = self.dnsNow();
 					cards.push(E('div', { 'class': 'cbi-section in-card' }, [
