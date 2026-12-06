@@ -120,3 +120,19 @@ The vendor DTB reports the reference board (`MediaTek evb6890v1_64_cpe_nand`); h
 Hardening done at the same time: LuCI's `E(tag, attrs, "string")` sets `innerHTML` (only arrays become
 text nodes). Four places passed config values as a bare string (provider label, phone number, SIM
 number); they are wrapped in arrays now, so a value like `<img onerror=…>` is shown as text.
+
+## 10. Configuration snapshots (`mt6890-backup`)
+
+Taken before every change on the router (after the 2026-12-06 factory reset lost the telephony config):
+
+```sh
+mt6890-backup <label>          # /root/backups/<date>-<label>.tar.gz (sysupgrade -b), newest 15 kept, dir 0700
+mt6890-backup list
+mt6890-backup restore <file>   # snapshot of the current state first, then unpack over /; no service restart
+```
+
+`/etc/asterisk/` is added to `/etc/sysupgrade.conf` so the PBX keys and generated configs are in the archive.
+Snapshots contain Wi-Fi keys and SIP passwords: keep copies off the router private, never in git.
+
+The Home page topology now shows both uplinks (5G WAN, Ethernet WAN on `eth0.2`) with active/standby state,
+the router, the LAN devices and the analog phone on the FXS port (extension, registration of its bridge).
