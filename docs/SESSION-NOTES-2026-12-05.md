@@ -241,3 +241,18 @@ remote-desktop → priority; file-sharing, os-software-updates → background.
 - Limits: the first packets of a flow go before it is named; a class set
   by ip:port also covers other services on the same CDN address; only
   upload is shaped (modem RX bypasses IFB), as for all classes.
+
+## 15. UniWRT theme (default web UI)
+
+`package/luci-theme-uniwrt` is vendored unmodified from
+https://github.com/ox1d3x3/uniwrt-luci (Apache-2.0, upstream commit in
+`package/luci-theme-uniwrt/UPSTREAM`): a UniFi OS-style LuCI theme with
+light/dark mode, its own Overview and Network Map pages and a status bar.
+It is in the image and becomes the active theme on a fresh install (its
+uci-default runs after the CPE theme's). CPE, Argon and Bootstrap stay
+selectable in System → System → Language and Style.
+
+Our pages (Home, Traffic insights, Traffic classes, Ethernet WAN,
+Telephony) use the theme's CSS variables (`--u-surface`, `--u-text`,
+`--u-line` …) with the old light colours as fallback, so they follow
+UniWRT's dark mode and still look the same under CPE.

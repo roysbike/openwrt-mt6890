@@ -49,7 +49,7 @@ DEFAULT_PACKAGES += \
 	luci-theme-argon luci-theme-cpe mt6890-luci-footer mt6890-mtkmipc mt6890-mtkwifi \
 	mt6890-sysupgrade vendor-kernel-4.19.205 vendor-modem-stack \
 	vendor-mtwifi-fw vendor-compat-libs \
-	px5g-mbedtls netifyd socat
+	px5g-mbedtls netifyd socat luci-theme-uniwrt
 
 # ---------------------------------------------------------------------------
 # No-op kernel experiment (PORTING-ANALYSIS.md §6.2 step 1).

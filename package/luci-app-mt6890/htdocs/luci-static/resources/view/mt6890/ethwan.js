@@ -32,9 +32,9 @@ var CSS = [
 	'.ew-five{border-left:1px solid #3a3f47;padding-left:18px}',
 	'.ew-five .ew-jack{border-color:#1d6fd1}',
 	'.ew-up{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}',
-	'.ew-up>div{border:1px solid #dde3ec;border-radius:8px;padding:10px 14px}',
-	'.ew-up b{display:block}.ew-up small{color:#6b7686}',
-	'.ew-pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;line-height:19px;background:#eef1f5;color:#4b5563;margin-left:6px}',
+	'.ew-up>div{border:1px solid var(--u-line,#dde3ec);border-radius:8px;padding:10px 14px}',
+	'.ew-up b{display:block}.ew-up small{color:var(--u-text-3,#6b7686)}',
+	'.ew-pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;line-height:19px;background:var(--u-surface-2,#eef1f5);color:var(--u-text-2,#4b5563);margin-left:6px}',
 	'.ew-pill.ok{background:#e3f6ea;color:#16794a}.ew-pill.err{background:#fde7e7;color:#b42318}'
 ].join('\n');
 
