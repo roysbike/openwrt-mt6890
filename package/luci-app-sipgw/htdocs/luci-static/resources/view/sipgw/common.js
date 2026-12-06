@@ -88,9 +88,22 @@ function regState(st, id) {
 	return [ r.status.toLowerCase(), 'warn' ];
 }
 
+var FXS_STATES = {
+	idle: [ 'ready', 'ok' ], ringing: [ 'ringing', 'ok' ], dialtone: [ 'handset lifted', 'ok' ],
+	dialing: [ 'dialling', 'ok' ], calling: [ 'calling', 'ok' ], talk: [ 'in a call', 'ok' ], busy: [ 'busy tone', 'warn' ]
+};
+
 function phoneState(st, ext) {
 	var c = ((st && st.contacts) || []).filter(function(x) { return x.aor == ext; })[0];
+	var f = uci.get('sipgw', 'fxs');
 	if (!st || !st.running) return { text: _('PBX stopped'), state: 'err' };
+	if (f && f.enabled == '1' && f.ext == ext) {
+		var fx = st.fxs || {};
+		if (!fx.installed) return { text: _('bridge not installed'), state: 'warn' };
+		if (!fx.running) return { text: _('bridge not running'), state: 'err' };
+		var m = FXS_STATES[fx.state] || [ 'starting', 'warn' ];
+		return { text: _(m[0]), state: m[1], from: _('FXS port'), busy: fx.state && fx.state != 'idle' };
+	}
 	if (!c) return { text: _('offline'), state: 'off' };
 	return {
 		text: _('online'), state: 'ok',

@@ -90,6 +90,9 @@ fxs_status() {
 	json_add_boolean installed "$([ -x /usr/sbin/sipgw-fxs ] && echo 1 || echo 0)"
 	json_add_boolean running "$(pidof sipgw-fxs >/dev/null && echo 1 || echo 0)"
 	json_add_boolean slic "$([ -e /dev/ql_slic ] && echo 1 || echo 0)"
+	# line state written by the bridge: idle ringing dialtone dialing calling talk busy
+	pidof sipgw-fxs >/dev/null && [ -f /tmp/sipgw-fxs.state ] &&
+		json_add_string state "$(head -c 16 /tmp/sipgw-fxs.state | tr -cd 'a-z')"
 	json_close_object
 }
 

@@ -441,8 +441,15 @@ static int listen_fd = -1;
 
 static void set_state(enum st n)
 {
+	FILE *f;
 	if (n != st) logm(LOG_INFO, "state %s -> %s", stname[st], stname[n]);
 	st = n;
+	/* for LuCI (luci.sipgw status) */
+	if ((f = fopen("/tmp/sipgw-fxs.state.tmp", "w"))) {
+		fprintf(f, "%s\n", stname[st]);
+		fclose(f);
+		rename("/tmp/sipgw-fxs.state.tmp", "/tmp/sipgw-fxs.state");
+	}
 }
 
 static void new_uuid(void)
@@ -690,6 +697,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	settle_until = now_ms() + 3000;
+	st = BUSY; set_state(IDLE);          /* writes the state file */
 	logm(LOG_INFO, "ready: extension %s, AudioSocket 127.0.0.1:%d", opt_ext, opt_port);
 
 	while (!quit) {
