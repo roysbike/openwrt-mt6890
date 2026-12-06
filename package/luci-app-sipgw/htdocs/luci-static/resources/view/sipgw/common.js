@@ -184,6 +184,9 @@ function simulate(dial) {
 
 	if (!d) return null;
 	if (d == echo) return { kind: 'echo', text: _('Echo test: you hear yourself.') };
+	var vm = uci.get('sipgw', 'voicemail') || {};
+	if (vm.enabled == '1' && String(vm.access || '*97 500').trim().split(/\s+/).indexOf(d) >= 0)
+		return { kind: 'voicemail', text: _('Voicemail: listen to your messages.') };
 
 	var ph = phones().filter(function(p) { return p.ext == d; })[0];
 	if (ph) return { kind: 'local', text: _('Rings the local phone %s (%s).').format(ph.ext, ph.name) };

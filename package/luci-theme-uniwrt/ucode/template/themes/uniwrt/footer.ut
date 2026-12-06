@@ -3,6 +3,10 @@
   import { readfile, access } from 'fs';
   import { cursor } from 'uci';
   const uniwrt_version = trim(readfile('/usr/share/ucode/luci/template/themes/uniwrt/version')) ?? '?';
+  /* firmware version of the DWR-2000M fork (stamped by scripts/build-image.sh) */
+  const fork_rel = readfile('/etc/mt6890_fork_release') ?? '';
+  const fork_m = match(fork_rel, /FORK_VERSION=(v[0-9A-Za-z.+_-]+)/);
+  const fork_version = fork_m ? fork_m[1] : 'dev';
   let u_status_bar = '1';
   let _cfg = cursor();
   if (access('/etc/config/uniwrt'))
@@ -14,7 +18,8 @@
 </main>
 
 <footer class="u-footer">
-  <a class="u-credit" href="https://github.com/ox1d3x3/uniwrt-luci" target="_blank" rel="noopener">OX1d3x3 X UniWRT V{{ uniwrt_version }}</a>
+  <a class="u-credit" href="https://github.com/roysbike/openwrt-mt6890" target="_blank" rel="noopener">DWR-2000M fork {{ fork_version }}</a>
+  <span class="u-credit"> · theme </span><a class="u-credit" href="https://github.com/ox1d3x3/uniwrt-luci" target="_blank" rel="noopener">UniWRT {{ uniwrt_version }}</a>
 </footer>
 
 {# luci.js and the L instance come from luci-base's header.ut on every

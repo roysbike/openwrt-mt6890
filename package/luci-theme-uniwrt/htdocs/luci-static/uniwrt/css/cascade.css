@@ -1287,3 +1287,15 @@ hr { border: 0; border-top: 1px solid var(--u-line); margin: 18px 0; }
   .u-nm-detail { flex-direction: column; }
   .u-nm-kv { grid-template-columns: 105px minmax(0, 1fr); }
 }
+
+/* Phones: a wide table scrolls inside its card instead of widening the page.
+   A block-level table keeps its rows aligned in one anonymous table box. */
+@media (max-width: 720px) {
+	.cbi-section, .cbi-section-node, .cbi-map, .cbi-tabcontainer { min-width: 0; }
+	table, .table, .cbi-section-table {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+	}
+}

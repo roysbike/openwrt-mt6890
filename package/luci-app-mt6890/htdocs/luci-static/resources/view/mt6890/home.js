@@ -126,6 +126,21 @@ function ipv4(i) {
 	return i && i['ipv4-address'] && i['ipv4-address'][0] ? i['ipv4-address'][0].address : null;
 }
 
+/* analog phone line state, as the VoIP pages show it: the bridge does not
+   register a SIP contact, it reports its line state through luci.sipgw */
+var FXS_STATES = {
+	idle: [ 'ready', 'ok' ], ringing: [ 'ringing', 'ok' ], dialtone: [ 'handset lifted', 'ok' ],
+	dialing: [ 'dialling', 'ok' ], calling: [ 'calling', 'ok' ], talk: [ 'in a call', 'ok' ], busy: [ 'busy tone', 'warn' ]
+};
+function fxsLine(st) {
+	var fx = (st && st.fxs) || {};
+	if (!st || !st.running) return { text: _('PBX not running'), cls: 'err', on: false };
+	if (!fx.installed) return { text: _('bridge not installed'), cls: 'warn', on: false };
+	if (!fx.running) return { text: _('bridge not running'), cls: 'err', on: false };
+	var m = FXS_STATES[fx.state] || [ 'starting', 'warn' ];
+	return { text: _(m[0]), cls: m[1], on: m[1] == 'ok' };
+}
+
 return view.extend({
 	load: function() {
 		return Promise.all([
@@ -224,10 +239,9 @@ return view.extend({
 			fxState = 'unk'; fxDim = true;
 		}
 		else {
-			var reg = st && (st.contacts || []).some(function(x) { return x.aor == (fx.ext || '310'); });
-			fxSub = [ E('div', [ _('ext. %s').format(fx.ext || '310') ]),
-				E('div', [ reg ? pill(_('ready'), 'ok') : pill(st && st.running ? _('waiting for bridge') : _('PBX not running'), 'warn') ]) ];
-			fxState = reg ? 'ok' : 'err';
+			var ln = fxsLine(st);
+			fxSub = [ E('div', [ _('ext. %s').format(fx.ext || '310') ]), E('div', [ pill(ln.text, ln.cls) ]) ];
+			fxState = ln.on ? 'ok' : 'err';
 		}
 
 		return E('div', { 'class': 'cpeh-topo' }, [
@@ -324,16 +338,18 @@ return view.extend({
 
 		var exts = uci.sections('sipgw', 'phone').map(function(p) { return { ext: p.ext, name: p.name }; });
 		var fx = uci.get('sipgw', 'fxs');
-		if (fx && fx.enabled == '1') exts.push({ ext: fx.ext || '310', name: fx.name || _('Analog phone') });
+		var fxOn = fx && fx.enabled == '1';
+		if (fxOn) exts.push({ ext: fx.ext || '310', name: fx.name || _('Analog phone'), fxs: true });
+		var ln = fxsLine(st);
 		var phones = exts.map(function(p) {
-			var on = (st.contacts || []).some(function(c) { return c.aor == p.ext; });
+			var on = p.fxs ? ln.on : (st.contacts || []).some(function(c) { return c.aor == p.ext; });
 			return E('div', [ E('span', { 'class': 'cpeh-dot' + (on ? ' on' : '') }), E('strong', [ p.ext ]), ' ', p.name || '' ]);
 		});
 
 		return this.card(_('VoIP'), 'admin/mobile/telephony', kv([
 			[ _('Providers'), E('div', prov.length ? prov : [ '-' ]) ],
 			[ _('Phones'), E('div', phones.length ? phones : [ '-' ]) ],
-			[ _('Analog phone'), fx && fx.enabled == '1' ? pill(_('on')) : pill(_('off')) ],
+			[ _('Analog phone'), fxOn ? pill(ln.text, ln.cls) : pill(_('off')) ],
 			[ _('Active calls'), String(st.calls || 0) ]
 		]));
 	},

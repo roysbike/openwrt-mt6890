@@ -8,6 +8,22 @@ var callSystemInfo = rpc.declare({ object: 'system', method: 'info' });
 var callInterfaceDump = rpc.declare({ object: 'network.interface', method: 'dump', expect: { 'interface': [] } });
 var callDeviceStatus = rpc.declare({ object: 'network.device', method: 'status', params: ['name'] });
 
+/* byte counters of every interface from /proc/net/dev: a cheap read, where
+   `network.device status` takes ~0.8 s on this router (cellular devices) */
+var callProcNetDev = rpc.declare({ object: 'file', method: 'read', params: [ 'path' ], expect: { data: '' } });
+function procNetDev() {
+	return L.resolveDefault(callProcNetDev('/proc/net/dev'), '').then(function(txt) {
+		var out = {};
+		String(txt || '').split('\n').forEach(function(l) {
+			var m = l.match(/^\s*([^:\s]+):\s*(.*)$/);
+			if (!m) return;
+			var f = m[2].trim().split(/\s+/);
+			out[m[1]] = { rx_bytes: +f[0] || 0, rx_packets: +f[1] || 0, tx_bytes: +f[8] || 0, tx_packets: +f[9] || 0 };
+		});
+		return out;
+	});
+}
+
 return baseclass.extend({
 	prevStats: null, prevTime: null,
 	netDevice: null, netLabel: null, netChecked: false, linkSpeed: null,
@@ -145,7 +161,11 @@ return baseclass.extend({
 
 	pollNet: function() {
 		var self = this;
-		L.resolveDefault(callDeviceStatus(this.netDevice), {}).then(function(dev) { self.updateNet(dev); });
+		procNetDev().then(function(all) {
+			var st = all[self.netDevice];
+			if (st) return self.updateNet({ statistics: st });
+			return L.resolveDefault(callDeviceStatus(self.netDevice), {}).then(function(dev) { self.updateNet(dev); });
+		});
 	},
 
 	/* first line of /proc/stat: cpu user nice system idle iowait irq softirq steal ... */

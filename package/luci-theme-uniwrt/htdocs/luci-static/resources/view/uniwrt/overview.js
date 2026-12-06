@@ -15,6 +15,34 @@ var callAssoc = rpc.declare({ object: 'iwinfo', method: 'assoclist', params: [ '
 /* usteer (optional): stations of the other access points it peers with */
 var callUsteer = rpc.declare({ object: 'usteer', method: 'get_clients', expect: { '': {} } });
 var callNetDevs = rpc.declare({ object: 'network.device', method: 'status', expect: { '': {} } });
+
+/* byte counters of every interface from /proc/net/dev: a cheap read, where
+   `network.device status` takes ~0.8 s on this router (cellular devices) */
+var callProcNetDev = rpc.declare({ object: 'file', method: 'read', params: [ 'path' ], expect: { data: '' } });
+function procNetDev() {
+	return L.resolveDefault(callProcNetDev('/proc/net/dev'), '').then(function(txt) {
+		var out = {};
+		String(txt || '').split('\n').forEach(function(l) {
+			var m = l.match(/^\s*([^:\s]+):\s*(.*)$/);
+			if (!m) return;
+			var f = m[2].trim().split(/\s+/);
+			out[m[1]] = { rx_bytes: +f[0] || 0, rx_packets: +f[1] || 0, tx_bytes: +f[8] || 0, tx_packets: +f[9] || 0 };
+		});
+		return out;
+	});
+}
+
+/* the full device map (type, MAC, bridge members) changes rarely: fetch it
+   once a minute and refresh only its byte counters in between */
+var _devs = null, _devsAt = 0;
+function netDevs() {
+	if (_devs && Date.now() - _devsAt < 60000)
+		return procNetDev().then(function(c) {
+			Object.keys(c).forEach(function(n) { if (_devs[n]) _devs[n].statistics = Object.assign({}, _devs[n].statistics, c[n]); });
+			return _devs;
+		});
+	return L.resolveDefault(callNetDevs(), {}).then(function(d) { _devs = d; _devsAt = Date.now(); return d; });
+}
 /* how busy a radio's channel is: cumulative airtime counters, read per refresh */
 /* fork: VoIP status (luci-app-sipgw); absent package -> card hidden */
 var callSip = rpc.declare({ object: 'luci.sipgw', method: 'status', expect: { '': {} } });
@@ -381,7 +409,7 @@ return view.extend({
 				L.resolveDefault(callIfDump(), []),
 				L.resolveDefault(callWifi(), {}),
 				L.resolveDefault(callHints(), {}),
-				L.resolveDefault(callNetDevs(), {}),
+				netDevs(),
 				Promise.all(apIfs.map(function(ifn) { return L.resolveDefault(callAssoc(ifn), []); })),
 				L.resolveDefault(callUsteer(), {}),
 				Promise.all(radios.map(function(r) { return L.resolveDefault(callSurvey(r.ifname), []); })),
@@ -399,7 +427,7 @@ return view.extend({
 		}, 5);
 
 		/* first interface/wifi/clients/throughput paint */
-		Promise.all([ L.resolveDefault(callIfDump(), []), L.resolveDefault(callWifi(), {}), L.resolveDefault(callHints(), {}), L.resolveDefault(callNetDevs(), {}) ])
+		Promise.all([ L.resolveDefault(callIfDump(), []), L.resolveDefault(callWifi(), {}), L.resolveDefault(callHints(), {}), netDevs() ])
 			.then(function(d) { self._ifaces = d[0]; self.updateIfaces(d[0]); self.updateWifi(d[1]); self.updateClients(d[2], d[3], d[0], d[1]); self.updateThroughput(d[3], d[0]); });
 
 		return root;
