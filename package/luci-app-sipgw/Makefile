@@ -13,7 +13,7 @@ LUCI_DEPENDS:=+rpcd +ca-bundle +openssl-util \
 	+asterisk-codec-alaw +asterisk-codec-ulaw +asterisk-codec-g722 \
 	+asterisk-codec-opus +asterisk-codec-gsm +asterisk-bridge-simple \
 	+asterisk-res-timing-pthread +asterisk-app-stack \
-	+asterisk-app-voicemail +asterisk-sounds +asterisk-res-convert \
+	+asterisk-app-voicemail +asterisk-sounds +asterisk-res-convert +asterisk-app-senddtmf \
 	+asterisk-cdr +asterisk-cdr-csv
 LUCI_PKGARCH:=all
 

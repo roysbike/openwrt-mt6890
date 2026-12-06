@@ -436,6 +436,7 @@ static const char *stname[] = { "idle", "ringing", "dialtone", "dialing", "calli
 static enum st st = IDLE;
 static int offhook;
 static char in_chan[160];           /* Local;2 channel ringing us */
+static char out_chan[160];          /* Local;1 channel of our outgoing call (runs AudioSocket) */
 static char digits[64];
 static int64_t digit_deadline, ring_deadline;
 static char uuid[37];
@@ -496,6 +497,7 @@ static void call_end(void)
 	audio_stop();
 	if (as_fd >= 0) { as_send(as_fd, AS_HANGUP, NULL, 0); close(as_fd); as_fd = -1; }
 	in_chan[0] = 0;
+	out_chan[0] = 0;
 	orig_id[0] = 0;
 }
 
@@ -570,8 +572,12 @@ static void on_slic(int type, unsigned char d)
 			if (strlen(digits) < sizeof(digits) - 1) { size_t l = strlen(digits); digits[l] = c; digits[l + 1] = 0; }
 			digit_deadline = now_ms() + opt_digit_timeout * 1000;
 			set_state(DIALING);
-		} else if (st == TALK && as_fd >= 0) {
-			as_send(as_fd, AS_DTMF, &c, 1);
+		} else if (st == TALK) {
+			/* AudioSocket in Asterisk 20 ignores DTMF from the client: send the
+			   digit into the AudioSocket channel, Asterisk passes it to the
+			   other side (voicemail menu, provider IVR) */
+			const char *ch = out_chan[0] ? out_chan : in_chan;
+			if (ch[0]) ami_cmd("Action: PlayDTMF\r\nChannel: %s\r\nDigit: %c\r\nDuration: 120\r\n", ch, c);
 		}
 		break;
 	case EV_FLASH:
@@ -637,6 +643,7 @@ static void on_ami_msg(char *m)
 		}
 	} else if (!strcmp(ev, "OriginateResponse") && hdr(m, "ActionID", v, sizeof(v)) && !strcmp(v, orig_id)) {
 		hdr(m, "Response", v2, sizeof(v2));
+		if (!strcmp(v2, "Success")) hdr(m, "Channel", out_chan, sizeof(out_chan));
 		if (strcmp(v2, "Success") && st == CALLING) {
 			logm(LOG_INFO, "call failed: %s", v2);
 			go_idle_or_busy();

@@ -13,7 +13,7 @@ define Package/sipgw-fxs
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Analog phone (FXS) bridge for the sipgw Asterisk setup
-  DEPENDS:=+alsa-utils +asterisk-app-audiosocket +asterisk-res-audiosocket +asterisk-app-userevent
+  DEPENDS:=+alsa-utils +asterisk-app-audiosocket +asterisk-res-audiosocket +asterisk-app-userevent +asterisk-app-senddtmf
 endef
 
 define Package/sipgw-fxs/description

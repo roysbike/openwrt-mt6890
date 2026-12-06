@@ -323,3 +323,14 @@ UniWRT's dark mode and still look the same under CPE.
 - uci `sipgw.fxs.cid` = fsk_etsi (default, MDMF) | fsk_bellcore | sdmf | dtmf | off. Name: caller name from the provider,
   else the provider label (`SIPGW_VIA`, set in `sipgw-ring-<trunk>`), max 15 ASCII chars.
 - Verified on a Gigaset DECT base: number and clock shown for 301 -> 310.
+
+### 17.3 Voicemail, SIM provider card, DTMF during calls
+
+- Voicemail: `app_voicemail`, shared box `1@sipgw`, spool symlinked to flash `/srv/sipgw-voicemail`
+  (kept on upgrade); unanswered provider calls after `voicemail.ring_seconds`; listen on `*97` or `500`.
+- The DXS SLIC rings the phone with every FSK message-lamp (VMWI) change, so the lamp is opt-in
+  (`fxs.mwi_lamp`); new messages give a 2 s stutter dial tone instead.
+- DTMF typed during a call: Asterisk 20 AudioSocket ignores DTMF from the client; the bridge sends
+  AMI `PlayDTMF` (needs `asterisk-app-senddtmf`) into the AudioSocket channel and Asterisk passes it on.
+- SIM card shown read-only next to the SIP providers: `AT+CNUM`, long name via
+  `AT+COPS=3,0;+COPS?;+COPS=3,2` (restores the numeric format other code parses), IMS via `AT+CIREG?`.
