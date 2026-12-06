@@ -30,6 +30,13 @@ var callAssoc   = rpc.declare({ object: 'iwinfo', method: 'assoclist', params: [
 var callUfp     = rpc.declare({ object: 'fingerprint', method: 'fingerprint', expect: { '': {} } });
 var callCommit  = rpc.declare({ object: 'uci', method: 'commit', params: [ 'config' ] });
 var callExec    = rpc.declare({ object: 'file', method: 'exec', params: [ 'command' ] });
+/* D-Link DWR-2000M fork: 5G modem, physical ports and telephony */
+var callMtStatus = rpc.declare({ object: 'luci.mt6890', method: 'status', expect: { '': {} } });
+var callMtPorts  = rpc.declare({ object: 'luci.mt6890', method: 'ports', expect: { ports: [] } });
+var callSip      = rpc.declare({ object: 'luci.sipgw', method: 'status', expect: { '': {} } });
+var OPERATORS = { '42402': 'e&', '42403': 'du', '25001': 'MTS', '25002': 'MegaFon', '25099': 'Beeline', '25020': 'Tele2', '25011': 'Yota' };
+var NETNAME = { 'NR-SA': '5G SA', 'NR-NSA': '5G NSA', 'LTE': '4G LTE' };
+function cellBars(rsrp) { return rsrp == null ? 0 : rsrp >= -80 ? 4 : rsrp >= -90 ? 3 : rsrp >= -100 ? 2 : rsrp >= -110 ? 1 : 0; }
 var callRead    = rpc.declare({ object: 'file', method: 'read', params: [ 'path', 'base64' ], expect: { data: '' }, reject: true });   /* errors must not look like an empty table */
 
 /* ------------------------------------------------------------------ icons */
@@ -52,6 +59,8 @@ var ICONS = {
 	car:       S + '<path d="M4.5 16.5v-3.2L6.7 8h10.6l2.2 5.3v3.2z"/><line x1="4.5" y1="13.3" x2="19.5" y2="13.3"/><circle cx="8" cy="16.8" r="1.6"/><circle cx="16" cy="16.8" r="1.6"/></svg>',
 	generic:   S + '<rect x="5" y="4" width="14" height="16" rx="2.5"/><circle cx="12" cy="12" r="2.5"/></svg>',
 	/* map nodes */
+	telephone: S + '<path d="M6 3.5h3.2l1.8 4.6-2.3 1.4a11.5 11.5 0 005.8 5.8l1.4-2.3 4.6 1.8V18a2.5 2.5 0 01-2.5 2.5A15.5 15.5 0 013.5 6 2.5 2.5 0 016 3.5z"/></svg>',
+	tower:     S + '<circle cx="12" cy="9" r="2"/><path d="M12 11v10M8.5 21h7M8 5a5.6 5.6 0 000 8M16 5a5.6 5.6 0 010 8M5 2.5a9.6 9.6 0 000 13M19 2.5a9.6 9.6 0 010 13"/></svg>',
 	internet:  S + '<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 014 9 14 14 0 01-4 9 14 14 0 01-4-9 14 14 0 014-9z"/></svg>',
 	router:    S + '<rect x="2.5" y="12.5" width="19" height="7" rx="2"/><line x1="6.5" y1="16" x2="6.51" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/><line x1="7" y1="12.5" x2="5" y2="5"/><line x1="17" y1="12.5" x2="19" y2="5"/></svg>',
 	wifi:      S + '<path d="M5 12.5a10 10 0 0114 0"/><path d="M1.8 9.2a14.5 14.5 0 0120.4 0"/><path d="M8.5 15.8a5 5 0 017 0"/><line x1="12" y1="19.5" x2="12.01" y2="19.5"/></svg>',
@@ -205,7 +214,9 @@ return view.extend({
 		return Promise.all([
 			uci.load('uniwrt').catch(function() {}),
 			uci.load('wireless').catch(function() {}),
-			L.resolveDefault(callBoard(), {})
+			L.resolveDefault(callBoard(), {}),
+			uci.load('ethwan').catch(function() {}),
+			uci.load('sipgw').catch(function() {})
 		]);
 	},
 
@@ -256,9 +267,19 @@ return view.extend({
 			self.lastDiscover = Date.now();
 			calls.push(L.resolveDefault(callExec('/usr/libexec/uniwrt-discover'), null));
 		}
+		var ext = {};
+		calls.push(L.resolveDefault(callMtPorts(), null).then(function(r) { ext.ports = r; }));
+		calls.push(L.resolveDefault(callSip(), null).then(function(r) { ext.sip = r; }));
+		if (!self.cellBusy && Date.now() - (self.cellAt || 0) > 30000) {
+			self.cellBusy = true;
+			L.resolveDefault(callMtStatus(), null).then(function(r) {
+				self.cell = r; self.cellAt = Date.now(); self.cellBusy = false;
+				if (self.last) self.paintInet(self.last);
+			});
+		}
 		self.tick++;
 		return Promise.all(calls).then(function(r) {
-			return { hints: r[0], wifi: r[1], devs: r[2], ifaces: r[3], assoc: assoc, fdb: fdb, t: Date.now() / 1000 };
+			return { hints: r[0], wifi: r[1], devs: r[2], ifaces: r[3], assoc: assoc, fdb: fdb, ports: ext.ports, sip: ext.sip, t: Date.now() / 1000 };
 		});
 	},
 
@@ -424,6 +445,37 @@ return view.extend({
 			g.clients.sort(function(a, b) { return (b.rate || 0) - (a.rate || 0) || String(a.label).localeCompare(b.label); });
 		});
 
+		/* the switch ports as labelled on the case (LAN1, LAN2/WAN) */
+		var ethwan = uci.get('ethwan', 'main', 'mode') === 'failover';
+		if (d.ports && d.ports.length) groups.forEach(function(g) {
+			if (g.id !== 'net:lan') return;
+			g.ports = d.ports.filter(function(p) { return !(p.port === 1 && ethwan); }).map(function(p) {
+				return { name: p.port === 0 ? 'LAN1' : 'LAN2/WAN', up: !!p.up, speed: p.speed ? +p.speed : null };
+			});
+		});
+
+		/* telephony: SIP phones of the built-in PBX and the analog (FXS) port */
+		var sip = d.sip;
+		if (sip && sip.endpoints) {
+			var online = {}, phones = [];
+			(sip.contacts || []).forEach(function(c) { online[c.aor] = c; });
+			sip.endpoints.forEach(function(e) {
+				if (/^trunk-/.test(e.name)) return;
+				var c = online[e.name], sid = (uci.sections('sipgw', 'phone').filter(function(s) { return s.ext === e.name; })[0]) || {};
+				phones.push({ mac: 'tel:' + e.name, tel: true, type: 'telephone', label: sid.name && sid.name.indexOf(e.name) >= 0 ? sid.name : (sid.name || _('Phone')) + ' ' + e.name,
+				              ips: [], sub: c ? String(c.uri || '').replace(/^sip:[^@]*@/, '').replace(/[:;].*$/, '') + (c.rtt ? ' · ' + Math.round(+c.rtt) + ' ms' : '')
+				                         : _('not connected'), on: !!c });
+			});
+			var fx = uci.get('sipgw', 'fxs');
+			if (fx) phones.push({ mac: 'tel:fxs', tel: true, type: 'telephone', label: _('Analog phone') + ' ' + (fx.ext || '310'), ips: [],
+			                      sub: fx.enabled == '1' ? (online[fx.ext || '310'] ? _('ready') : _('waiting for bridge')) : _('FXS port off'),
+			                      on: fx.enabled == '1' && !!online[fx.ext || '310'] });
+			var regs = sip.registrations || [], ok = regs.filter(function(x) { return x.status === 'Registered'; }).length;
+			groups.push({ id: 'tel', kind: 'tel', title: _('Telephony'), up: !!sip.running, rate: null, clients: phones,
+			              sub: sip.running ? _('%d/%d providers online').format(ok, regs.length) + (sip.calls ? ' · ' + N_(sip.calls, '%d call', '%d calls').format(sip.calls) : '')
+			                               : _('PBX not running'), noCount: true });
+		}
+
 		return { wan: wan, wanRate: wanRate, groups: groups, total: total, nwifi: nwifi, ap: ap, gw: gw, uplinkPort: uplinkPort };
 	},
 
@@ -487,7 +539,7 @@ return view.extend({
 		if (sum) sum.textContent = N_(m.total, '%d device', '%d devices').format(m.total) + ' · ' + _('%d Wi-Fi · %d wired').format(m.nwifi, m.total - m.nwifi)
 			+ (m.wanRate != null ? '  ·  ' + (m.ap ? _('Uplink %s') : _('Internet %s')).format(fmtRate(m.wanRate)) : '');
 
-		var sig = m.groups.map(function(g) { return g.id + ':' + (g.note ? 'n' : '') + (g.ports || []).map(function(p) { return p.name + (p.uplink ? '^' : ''); }).join('') + ':' + g.clients.map(function(c) { return c.mac + c.type + c.label + (c.port || ''); }).join(','); }).join('|')
+		var sig = m.groups.map(function(g) { return g.id + ':' + (g.note ? 'n' : '') + (g.ports || []).map(function(p) { return p.name + (p.uplink ? '^' : ''); }).join('') + ':' + g.clients.map(function(c) { return c.mac + c.type + c.label + (c.port || '') + (c.tel ? (c.on ? '+' : '-') + c.sub : ''); }).join(','); }).join('|')
 			+ (m.wan ? 'w' : '') + (m.ap ? 'a' + m.gw : '');
 		if (sig !== this.sig) { this.sig = sig; this.build(m); }
 		else this.refreshValues(m);
@@ -505,10 +557,11 @@ return view.extend({
 		kids.push(E('div', { 'class': 'u-nm-core', 'style': 'grid-row:1 / span ' + rows }, [
 			E('div', { 'class': 'u-nm-node u-nm-inet' + (m.wan ? '' : ' is-down'), 'data-node': 'inet',
 			           'title': m.ap ? _('This router is working as an access point behind your main router') : '' }, [
-				icon(m.ap ? 'router' : 'internet', 'u-nm-node-ico'),
-				E('div', { 'class': 'u-nm-node-title' }, [ m.ap ? _('Main router') : _('Internet') ]),
-				E('div', { 'class': 'u-nm-node-sub' }, [ !m.wan ? _('Offline') : m.ap ? (m.gw || _('Uplink')) + (m.uplinkPort ? ' · ' + m.uplinkPort : '')
+				icon(m.ap ? 'router' : this.cell ? 'tower' : 'internet', 'u-nm-node-ico'),
+				E('div', { 'class': 'u-nm-node-title', 'data-inet': 'title' }, [ m.ap ? _('Main router') : _('Internet') ]),
+				E('div', { 'class': 'u-nm-node-sub', 'data-inet': 'sub' }, [ !m.wan ? _('Offline') : m.ap ? (m.gw || _('Uplink')) + (m.uplinkPort ? ' · ' + m.uplinkPort : '')
 				                                       : ((wan['ipv4-address'] || [])[0] || {}).address || wan.proto ]),
+				E('div', { 'class': 'u-nm-node-sub', 'data-inet': 'extra' }),
 				E('div', { 'class': 'u-nm-node-rate', 'data-rate': 'inet' }, [ fmtRate(m.wanRate) ])
 			]),
 			E('div', { 'class': 'u-nm-node u-nm-router', 'data-node': 'router' }, [
@@ -520,9 +573,9 @@ return view.extend({
 		this.ap = m.ap;
 
 		m.groups.forEach(function(g, i) {
-			var head = [ icon(g.kind === 'wifi' ? 'wifi' : 'wired', 'u-nm-node-ico'),
+			var head = [ icon(g.kind === 'wifi' ? 'wifi' : g.kind === 'tel' ? 'telephone' : 'wired', 'u-nm-node-ico'),
 				E('div', { 'class': 'u-nm-node-title' }, [ g.title ]),
-				E('div', { 'class': 'u-nm-node-sub' }, [ g.sub + ' · ' + N_(g.clients.length, '%d device', '%d devices').format(g.clients.length) ]),
+				E('div', { 'class': 'u-nm-node-sub' }, [ g.noCount ? g.sub : g.sub + ' · ' + N_(g.clients.length, '%d device', '%d devices').format(g.clients.length) ]),
 				E('div', { 'class': 'u-nm-node-rate', 'data-rate': g.id }, [ fmtRate(g.rate) ]) ];
 			if (g.ports && g.ports.length)
 				head.push(E('div', { 'class': 'u-nm-ports' }, g.ports.map(function(p) {
@@ -532,11 +585,12 @@ return view.extend({
 			kids.push(E('div', { 'class': 'u-nm-node u-nm-group' + (g.up ? '' : ' is-down'), 'data-node': g.id, 'style': 'grid-row:' + (i + 1) }, head));
 
 			kids.push(E('div', { 'class': 'u-nm-lane', 'data-lane': g.id, 'style': 'grid-row:' + (i + 1) },
-				g.clients.length ? g.clients.map(function(c) { return self.chip(c); })
+				g.clients.length ? g.clients.map(function(c) { return c.tel ? self.telChip(c) : self.chip(c); })
 				                 : [ E('div', { 'class': 'u-nm-empty' }, [ g.note || _('No devices') ]) ]));
 		});
 
 		tree.replaceChildren.apply(tree, kids);
+		this.paintInet(m);
 		/* layout must settle before measuring for the connecting lines */
 		window.requestAnimationFrame(function() { self.links(); });
 		if (!this.ro && window.ResizeObserver) {
@@ -570,6 +624,39 @@ return view.extend({
 		]);
 		b.addEventListener('click', function() { self.details(c.mac); });
 		return b;
+	},
+
+	/* Internet node on this router: the 5G modem (operator, network,
+	   signal) and the cable uplink when LAN2/WAN is used for internet */
+	paintInet: function(m) {
+		var root = this.root, c = this.cell;
+		if (!root || m.ap) return;
+		var t = root.querySelector('[data-inet="title"]'), x = root.querySelector('[data-inet="extra"]');
+		if (t && c && c.act) t.textContent = NETNAME[c.act] ? NETNAME[c.act].replace(/ .*/, '') + ' · ' + (OPERATORS[c.operator_plmn] || c.operator_plmn || '') : _('Internet');
+		if (x) {
+			var parts = [];
+			if (c && c.act) {
+				var b = cellBars((c.signal || {}).rsrp);
+				parts.push(E('span', { 'class': 'u-nm-bars b' + Math.max(1, b), 'title': ((c.signal || {}).rsrp != null ? c.signal.rsrp + ' dBm RSRP' : '') }, [ E('i'), E('i'), E('i'), E('i') ]), ' ' + NETNAME[c.act]);
+			}
+			if (uci.get('ethwan', 'main', 'mode') === 'failover') {
+				var cable = (this.lastData && (this.lastData.ifaces || []).filter(function(i) { return i.interface === 'ethwan'; })[0]) || {};
+				parts.push(E('div', [ _('Cable (LAN2/WAN): %s').format(cable.up ? _('connected') : _('down')) ]));
+			}
+			x.replaceChildren.apply(x, parts);
+		}
+	},
+
+	telChip: function(c) {
+		return E('div', { 'class': 'u-nm-client', 'data-mac': c.mac, 'title': c.label }, [
+			icon(c.type),
+			E('span', { 'class': 'u-nm-client-text' }, [
+				E('span', { 'class': 'u-nm-client-name' }, [ c.label,
+					E('span', { 'class': 'u-nm-act' + (c.on ? ' is-on' : ''), 'title': c.on ? _('Connected') : _('Offline') }) ]),
+				E('span', { 'class': 'u-nm-client-sub' }, [ c.sub ])
+			]),
+			E('span', { 'class': 'u-nm-client-meta' }, [ E('a', { 'class': 'u-nm-client-rate', 'href': L.url('admin/mobile/telephony/phones') }, [ _('Settings') ]) ])
+		]);
 	},
 
 	refreshValues: function(m) {

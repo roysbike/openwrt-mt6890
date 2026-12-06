@@ -1,0 +1,8 @@
+# The device tree names the MediaTek reference board; LuCI, the UniWRT
+# network map and `ubus call system board` should show the product.
+set_mt6890_model() {
+	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+	*evb6890*) echo 'D-Link DWR-2000M' > /tmp/sysinfo/model ;;
+	esac
+}
+boot_hook_add preinit_main set_mt6890_model

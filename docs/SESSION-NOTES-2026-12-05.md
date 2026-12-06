@@ -256,3 +256,23 @@ Our pages (Home, Traffic insights, Traffic classes, Ethernet WAN,
 Telephony) use the theme's CSS variables (`--u-surface`, `--u-text`,
 `--u-line` …) with the old light colours as fallback, so they follow
 UniWRT's dark mode and still look the same under CPE.
+
+## 16. Network Map as the topology; menu block; page check
+
+- Menu: Mobile network, SMS and Telephony form the top-level block
+  **5G & Telephony** (`admin/mobile/*`, antenna icon in UniWRT).
+- UniWRT's Network Map (`view/uniwrt/netmap.js`, local change noted in
+  `package/luci-theme-uniwrt/UPSTREAM`) is the topology: the Internet node
+  is the 5G modem (operator, 5G SA/NSA/LTE, RSRP bars, cable uplink state
+  when LAN2/WAN is in failover), the LAN node shows the LAN1 / LAN2-WAN
+  ports with link state, and a Telephony group lists the SIP phones and the
+  analog FXS port. Modem status (slow, ~7 s) is fetched at most every
+  30 s in the background. Under UniWRT the Home page links to the map
+  instead of drawing its own topology (kept for the CPE theme).
+- Product name: `/lib/preinit/03_sysinfo_mt6890` sets
+  `/tmp/sysinfo/model` to "D-Link DWR-2000M" (the device tree names the
+  MediaTek reference board), so `/etc/board.json`, LuCI and the map show it.
+- Every menu page was opened headless: no errors on our pages or the
+  theme's. Left as is: Mount Points (hidden without `block-mount`, needed
+  later for Type-C storage), OpenVPN sub-pages that need an instance in
+  the URL, internal dispatcher endpoints.

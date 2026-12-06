@@ -360,7 +360,7 @@ return view.extend({
 
 	paint: function(d) {
 		this.last = d;
-		this.topo.replaceChildren(this.renderTopo(d));
+		if (!this.uniwrt) this.topo.replaceChildren(this.renderTopo(d));
 		this.strip.replaceChildren(this.renderStrip(d));
 		this.cards.replaceChildren.apply(this.cards, [
 			this.renderMobile(), this.renderWifi(d), this.renderPhone(d), this.renderDevices(d)
@@ -379,7 +379,11 @@ return view.extend({
 		var self = this;
 		this.board = data[2] || {};
 		this.cell = null;
-		this.topo = E('div');
+		/* under the UniWRT theme its Network Map is the topology (with the
+		   fork's 5G, ports and telephony); link to it instead of drawing ours */
+		this.uniwrt = !!document.querySelector('link[rel="stylesheet"][href*="/uniwrt/css/cascade.css"]');
+		this.topo = this.uniwrt ? E('p', { 'style': 'margin:-6px 0 16px' }, [
+			E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/uniwrt-netmap') }, [ _('Network map') + ' →' ]) ]) : E('div');
 		this.strip = E('div');
 		this.cards = E('div', { 'class': 'cpeh-cards' });
 

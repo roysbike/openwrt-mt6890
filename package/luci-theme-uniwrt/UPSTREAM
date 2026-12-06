@@ -3,3 +3,6 @@ commit 6729393581d441c676fc6fe382dc801354e68321, Apache License 2.0 (see LICENSE
 luci-theme-uniwrt/ from a newer upstream commit.
 Local change: menu-uniwrt.js gains a "mobile" icon (antenna) for the
 fork's top-level 5G & Telephony block (admin/mobile).
+Local change: view/uniwrt/netmap.js shows the fork's 5G modem (operator,
+network, signal), the LAN1 / LAN2-WAN ports and a Telephony group (SIP
+phones and the FXS port); marked "D-Link DWR-2000M fork" in the code.
