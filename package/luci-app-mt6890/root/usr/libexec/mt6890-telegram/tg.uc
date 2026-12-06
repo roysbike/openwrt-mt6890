@@ -21,7 +21,17 @@ const uci = cursor();
 const cfg = uci.get_all('mt6890-telegram', 'main') || {};
 const token = cfg.token || '';
 const chat = cfg.chat_id || '';
-const label = cfg.label || 'Router';
+const label = cfg.label || trim(fs.readfile('/proc/sys/kernel/hostname') || '') || 'Router';
+const lanip = uci.get('network', 'lan', 'ipaddr') || '';
+
+/* every message: what happened + which router, fields in bold (HTML mode) */
+function esc(t) { return replace(replace(replace('' + t, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'); }
+function msg(icon, title, fields, body) {
+	let out = sprintf('%s <b>%s</b> · %s', icon, esc(title), esc(label));
+	for (let f in fields) if (f[1] != null && f[1] !== '') out += sprintf('\n<b>%s:</b> %s', esc(f[0]), esc(f[1]));
+	if (body) out += '\n\n' + esc(body);
+	return out;
+}
 
 function die(msg) { print(sprintf('%J\n', { ok: false, error: msg })); exit(0); }
 
@@ -41,7 +51,7 @@ function api(method, body) {
 
 function send(text) {
 	if (!match(chat, /^-?[0-9]+$|^@[A-Za-z0-9_]{4,}$/)) return { ok: false, description: 'chat id missing' };
-	return api('sendMessage', { chat_id: chat, text: text, disable_web_page_preview: true });
+	return api('sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true });
 }
 
 /* --- SMS PDU decoding (port of the LuCI view's decoder) --- */
@@ -229,7 +239,7 @@ if (mode == 'chats') {
 }
 
 if (mode == 'test') {
-	let r = send(sprintf('✅ %s: Telegram notifications work.', label));
+	let r = send(msg('✅', 'Telegram notifications work', [ [ 'Router', label ], [ 'Address', lanip ? 'http://' + lanip : null ] ]));
 	print(sprintf('%J\n', { ok: !!r.ok, error: r.ok ? null : (r.description || 'error') }));
 	exit(0);
 }
@@ -247,7 +257,7 @@ if (cfg.sms != '0') {
 		if (index(st.sms, k) >= 0) continue;
 		if (m.partial) continue;                        /* wait for the rest */
 		if (!first) {
-			let r = send(sprintf('💬 SMS from %s\n%s\n\n%s', m.from, m.time, m.text));
+			let r = send(msg('💬', 'SMS', [ [ 'From', m.from ], [ 'Received', m.time ] ], m.text));
 			if (!r.ok) break;                           /* retry next pass */
 			sent++;
 			if (cfg.delete_sms == '1') {
@@ -262,7 +272,7 @@ if (cfg.sms != '0') {
 if (cfg.missed != '0') {
 	let mc = missed_calls(first ? 2147483647 : (st.cdr || 0));
 	if (!first) for (let c in mc.calls) {
-		let r = send(sprintf('📵 Missed call from %s\nvia %s · %s', c.from, c.via, c.at));
+		let r = send(msg('📵', 'Missed call', [ [ 'From', c.from ], [ 'Line', c.via ], [ 'Time', c.at ] ]));
 		if (r.ok) sent++;
 	}
 	st.cdr = mc.size;
@@ -272,7 +282,7 @@ if (cfg.voicemail != '0') {
 	for (let v in voicemails()) {
 		if (index(st.vm, v.key) >= 0) continue;
 		if (!first) {
-			let r = send(sprintf('📼 Voicemail from %s\n%d s · %s\nDial 500 on a phone to listen, or open VoIP → Voicemail.', v.from, v.duration, v.at));
+			let r = send(msg('📼', 'Voicemail', [ [ 'From', v.from ], [ 'Length', v.duration + ' s' ], [ 'Time', v.at ] ], 'Dial 500 on a phone to listen, or open VoIP → Voicemail.'));
 			if (!r.ok) break;
 			sent++;
 		}

@@ -3,6 +3,7 @@
 'require rpc';
 'require uci';
 'require ui';
+'require fs';
 'require poll';
 'require validation';
 
@@ -223,6 +224,12 @@ return view.extend({
 					uci.remove('dhcp', d.host['.name']);
 					ui.hideModal(); return self.apply();
 				} }, [ _('Forget name and address') ]) : '',
+				E('button', { 'class': 'btn cbi-button-action', 'title': _('Wake-on-LAN: switch on a computer that is asleep or off (wired, WoL enabled in its settings)'), 'click': function(ev) {
+					var b = ev.currentTarget; b.disabled = true;
+					return fs.exec('/usr/bin/etherwake', [ '-D', '-i', 'br-lan', d.mac ]).then(function(r) {
+						ui.addNotification(null, E('p', [ r && r.code == 0 ? _('Wake-up packet sent to %s.').format(d.label || d.hostname || d.mac) : _('Could not send the wake-up packet.') ]), r && r.code == 0 ? 'info' : 'error');
+					}).finally(function() { b.disabled = false; });
+				} }, [ _('Wake up') ]), ' ',
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, [ _('Cancel') ]), ' ',
 				E('button', { 'class': 'btn cbi-button-positive', 'click': function() {
 					var label = name.value.trim(), m = ip2n(l.mask);

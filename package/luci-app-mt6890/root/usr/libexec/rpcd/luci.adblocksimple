@@ -1,0 +1,55 @@
+#!/bin/sh
+# rpcd: Network > Ad blocking (fork addition). Thin wrapper over adblock 4.x:
+#   status            runtime JSON (blocked domains, last update, feeds)
+#   action {do}       reload (update lists now) | suspend | resume, in background
+#   check {domain}    is a site blocked right now?
+. /usr/share/libubox/jshn.sh
+
+INIT=/etc/init.d/adblock
+RT=/var/run/adb_runtime.json
+
+case "$1" in
+list) echo '{"status":{},"action":{"do":"str"},"check":{"domain":"str"}}' ;;
+call)
+	case "$2" in
+	status)
+		if [ -s "$RT" ]; then cat "$RT"; else echo '{"adblock_status":"unknown"}'; fi
+		;;
+	action)
+		json_load "$(cat)"; json_get_var a do
+		case "$a" in
+		reload|suspend|resume)
+			( "$INIT" "$a" >/dev/null 2>&1 & ) ; echo '{"ok":true}' ;;
+		apply)
+			# after a LuCI apply (which may reload the page): pick up the new
+			# settings and exception lists once the uci commit has landed
+			( sleep 8; if [ "$(uci -q get adblock.global.adb_enabled)" = 1 ]; then "$INIT" restart; else "$INIT" stop; fi ) >/dev/null 2>&1 </dev/null &
+			echo '{"ok":true}' ;;
+		*) echo '{"ok":false}' ;;
+		esac
+		;;
+	check)
+		json_load "$(cat)"; json_get_var d domain
+		d="$(printf '%s' "$d" | tr 'A-Z' 'a-z' | sed -E 's#^[a-z]+://##; s#[/:].*##')"
+		case "$d" in ''|*[!a-z0-9.-]*|.*|*..*) echo '{"error":"bad domain"}'; exit 0 ;; esac
+		json_init
+		json_add_string domain "$d"
+		if grep -qxF "$d" /etc/adblock/adblock.allowlist 2>/dev/null; then
+			json_add_boolean blocked 0; json_add_string why allowlist
+		else
+			# dnsmasq "local=/x/" blocks x and every name under it: look for the
+			# domain itself and each parent (adblock's own query is a substring search)
+			p="$d"; hit=""
+			lst="$(ls /tmp/dnsmasq.cfg*.d/adb_list.overall 2>/dev/null | head -n1)"
+			while [ -n "$lst" ] && case "$p" in *.*) true ;; *) false ;; esac; do
+				if grep -qxF "local=/$p/" "$lst"; then hit="$p"; break; fi
+				p="${p#*.}"
+			done
+			if [ -n "$hit" ]; then json_add_boolean blocked 1; json_add_string by "$hit"; else
+				json_add_boolean blocked 0; fi
+		fi
+		json_dump
+		;;
+	esac
+	;;
+esac

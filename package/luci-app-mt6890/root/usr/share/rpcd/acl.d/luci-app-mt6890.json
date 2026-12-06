@@ -151,7 +151,12 @@
         "network",
         "dhcp",
         "firewall"
-      ]
+      ],
+      "file": {
+        "/usr/bin/etherwake -D -i br-lan *": [
+          "exec"
+        ]
+      }
     }
   },
   "luci-app-mt6890-internet": {
@@ -239,6 +244,59 @@
       },
       "uci": [
         "mt6890-telegram"
+      ]
+    }
+  },
+  "luci-app-mt6890-adblock": {
+    "description": "Ad blocking (simple page)",
+    "read": {
+      "ubus": {
+        "luci.adblocksimple": [
+          "status",
+          "check"
+        ]
+      },
+      "uci": [
+        "adblock"
+      ],
+      "file": {
+        "/etc/adblock/adblock.allowlist": [
+          "read"
+        ],
+        "/etc/adblock/adblock.blocklist": [
+          "read"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.adblocksimple": [
+          "action"
+        ]
+      },
+      "uci": [
+        "adblock"
+      ],
+      "file": {
+        "/etc/adblock/adblock.allowlist": [
+          "write"
+        ],
+        "/etc/adblock/adblock.blocklist": [
+          "write"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-recovery": {
+    "description": "Auto-recovery (watchcat)",
+    "read": {
+      "uci": [
+        "watchcat"
+      ]
+    },
+    "write": {
+      "uci": [
+        "watchcat"
       ]
     }
   }

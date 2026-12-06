@@ -178,5 +178,37 @@
         "luci-app-mt6890-telegram"
       ]
     }
+  },
+  "admin/network/adblock": {
+    "title": "Ad blocking",
+    "order": 8,
+    "action": {
+      "type": "view",
+      "path": "mt6890/adblock"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-adblock"
+      ],
+      "uci": {
+        "adblock": true
+      }
+    }
+  },
+  "admin/system/recovery": {
+    "title": "Auto-recovery",
+    "order": 16,
+    "action": {
+      "type": "view",
+      "path": "mt6890/recovery"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-recovery"
+      ],
+      "uci": {
+        "watchcat": true
+      }
+    }
   }
 }
