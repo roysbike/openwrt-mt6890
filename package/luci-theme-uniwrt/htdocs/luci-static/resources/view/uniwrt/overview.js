@@ -18,6 +18,7 @@ var callNetDevs = rpc.declare({ object: 'network.device', method: 'status', expe
 /* how busy a radio's channel is: cumulative airtime counters, read per refresh */
 /* fork: VoIP status (luci-app-sipgw); absent package -> card hidden */
 var callSip = rpc.declare({ object: 'luci.sipgw', method: 'status', expect: { '': {} } });
+var callCap = rpc.declare({ object: 'luci.mt6890', method: 'datacap', expect: { '': {} } });
 var callSurvey = rpc.declare({ object: 'iwinfo', method: 'survey', params: [ 'device' ], expect: { results: [] } });
 
 function svgNode(markup) {
@@ -303,6 +304,12 @@ return view.extend({
 				tpRow(_('Last 24 h'),     'u-ov-24h-rx',  'u-ov-24h-tx'),
 				tpRow(_('Since restart'), 'u-ov-tot-rx',  'u-ov-tot-tx')
 			]),
+			/* fork: 5G data used in the plan period (mt6890-datacap) */
+			E('div', { 'class': 'u-tp-row', 'id': 'u-ov-cap', 'hidden': 'hidden', 'style': 'margin-top:10px' }, [
+				E('span', { 'class': 'u-tp-label' }, [ E('a', { 'href': L.url('admin/network/internet'), 'style': 'color:inherit' }, [ _('5G this period') ]) ]),
+				E('span', { 'id': 'u-ov-cap-v', 'style': 'grid-column:span 2;text-align:right;font-weight:600' }, [ '–' ])
+			]),
+			E('div', { 'class': 'u-meter', 'id': 'u-ov-cap-m', 'hidden': 'hidden', 'style': 'margin-top:6px' }, [ E('i', { 'style': 'transform:scaleX(0)' }) ]),
 			E('div', { 'class': 'u-card-sub', 'id': 'u-ov-thru-sub', 'style': 'margin-top:10px' }, [ _('Measuring…') ])
 		]);
 
@@ -357,6 +364,8 @@ return view.extend({
 		this.update(info);
 		this.updateVoip();
 		poll.add(L.bind(function() { if (!document.hidden) return this.updateVoip(); }, this), 10);
+		this.updateCap();
+		poll.add(L.bind(function() { if (!document.hidden) return this.updateCap(); }, this), 60);
 
 		poll.add(function() {
 			if (document.hidden) return;   /* nothing polled from background tabs */
@@ -397,6 +406,23 @@ return view.extend({
 	},
 
 	/* fork: fill the VoIP card from luci.sipgw status */
+	/* fork: 5G data plan line in the throughput card */
+	updateCap: function() {
+		var q = this.root || document;
+		return L.resolveDefault(callCap(), null).then(function(c) {
+			var row = q.querySelector('#u-ov-cap'), v = q.querySelector('#u-ov-cap-v'), m = q.querySelector('#u-ov-cap-m');
+			if (!row || !c || !c.period_start) return;
+			var used = +c.used || 0, quota = c.limited && +c.quota_gb ? +c.quota_gb * 1e9 : 0;
+			var g = function(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; };
+			v.textContent = quota ? g(used) + ' / ' + c.quota_gb + ' GB' : g(used) + ' · ' + _('unlimited') + (c.start_date ? ' · ' + _('since %s').format(c.start_date) : '');
+			row.hidden = false;
+			if (quota) {
+				var pct = Math.min(100, used * 100 / quota);
+				m.hidden = false; m.className = 'u-meter ' + level(pct); setMeter(m, pct);
+			}
+		});
+	},
+
 	updateVoip: function() {
 		var root = this.root;
 		return Promise.all([ L.resolveDefault(callSip(), null), L.resolveDefault(uci.load('sipgw'), null) ]).then(function(r) {

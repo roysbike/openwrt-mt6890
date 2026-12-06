@@ -107,7 +107,7 @@ return baseclass.extend({
 	SIMPLE: {
 		'home': true, 'uniwrt-overview': true, 'uniwrt-netmap': true, 'mobile': true,
 		'statistics': true, 'notifications': true, 'logout': true,
-		'network': [ 'internet', 'home', 'wifi', 'portfw', 'adblock', 'qos', 'ethwan' ],
+		'network': [ 'internet', 'home', 'wifi', 'portfw', 'adblock', 'vpnroute', 'qos', 'ethwan' ],
 		'system': [ 'admin', 'recovery', 'flash', 'reboot' ],
 		'vpn': [ 'wireguard' ]
 	},

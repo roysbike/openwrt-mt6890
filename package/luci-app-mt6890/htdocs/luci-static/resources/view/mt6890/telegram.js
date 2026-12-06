@@ -13,6 +13,7 @@
 
 var callTest = rpc.declare({ object: 'luci.telegram', method: 'test' });
 var callChats = rpc.declare({ object: 'luci.telegram', method: 'chats' });
+var callReport = rpc.declare({ object: 'luci.telegram', method: 'report' });
 
 return view.extend({
 	load: function() { return uci.load('mt6890-telegram'); },
@@ -102,6 +103,30 @@ return view.extend({
 		o.default = '1';
 		o = s.taboption('what', form.Flag, 'events', _('Router events'), _('Data plan warnings (80% used, used up, renewed).'));
 		o.default = '1';
+		o = s.taboption('what', form.ListValue, 'report', _('Status report'),
+			_('5G data used, connection and signal, calls, ad blocking and uptime.'));
+		o.value('off', _('Off'));
+		o.value('daily', _('Every day'));
+		o.value('weekly', _('Every Monday'));
+		o.default = 'off';
+		o = s.taboption('what', form.ListValue, 'report_hour', _('Report at'));
+		for (var h = 0; h < 24; h++) o.value(String(h), (h < 10 ? '0' : '') + h + ':00');
+		o.default = '9';
+		o.depends('report', 'daily');
+		o.depends('report', 'weekly');
+		o = s.taboption('what', form.Button, '_report', _('Report now'));
+		o.inputtitle = _('Send a report now');
+		o.inputstyle = 'action';
+		o.onclick = function(ev) {
+			var st = self.saved();
+			if (!st.token || !st.chat) return ui.addNotification(null, E('p', [ _('Save & Apply the token and the chat first.') ]), 'warning');
+			var b = ev.currentTarget; b.disabled = true;
+			return callReport().then(function(r) {
+				b.disabled = false;
+				ui.addNotification(null, E('p', [ r && r.ok ? _('Report sent.') : _('Telegram: %s').format((r && r.error) || _('no answer')) ]), r && r.ok ? 'info' : 'error');
+			});
+		};
+
 		o = s.taboption('what', form.ListValue, 'interval', _('Check every'));
 		[ [ '15', _('15 seconds') ], [ '30', _('30 seconds') ], [ '60', _('1 minute') ], [ '300', _('5 minutes') ] ].forEach(function(x) { o.value(x[0], x[1]); });
 		o.default = '30';

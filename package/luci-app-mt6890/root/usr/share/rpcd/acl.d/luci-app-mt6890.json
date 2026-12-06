@@ -247,7 +247,8 @@
       "ubus": {
         "luci.telegram": [
           "test",
-          "run"
+          "run",
+          "report"
         ]
       },
       "uci": [
@@ -305,6 +306,31 @@
     "write": {
       "uci": [
         "watchcat"
+      ]
+    }
+  },
+  "luci-app-mt6890-vpnroute": {
+    "description": "VPN routing (selected services through a VPN)",
+    "read": {
+      "ubus": {
+        "luci.vpnroute": [
+          "status"
+        ]
+      },
+      "uci": [
+        "mt6890-vpnroute"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.vpnroute": [
+          "update",
+          "ovpn_save",
+          "ovpn_remove"
+        ]
+      },
+      "uci": [
+        "mt6890-vpnroute"
       ]
     }
   }

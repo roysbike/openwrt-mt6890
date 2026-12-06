@@ -1,0 +1,3 @@
+#!/bin/sh
+# fw3 include: the firewall flushed our chains, put them back
+/usr/sbin/mt6890-vpnroute apply

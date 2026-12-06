@@ -238,6 +238,55 @@ if (mode == 'chats') {
 	exit(0);
 }
 
+/* --- periodic report: 5G data, network, calls, ad blocking, uptime --- */
+function gbs(b) { b = +b || 0; return b >= 1e9 ? sprintf('%.1f GB', b / 1e9) : sprintf('%d MB', b / 1e6); }
+function sh(cmd) { let p = fs.popen(cmd, 'r'); let o = p ? p.read('all') : ''; if (p) p.close(); return o || ''; }
+function build_report(since) {
+	let f = [];
+	let cap = null;
+	try { cap = json(sh('/usr/sbin/mt6890-datacap status 2>/dev/null')); } catch (e) {}
+	if (cap && cap.period_start) {
+		let q = cap.limited && +cap.quota_gb ? +cap.quota_gb * 1e9 : 0;
+		push(f, [ '5G data', q ? sprintf('%s of %s GB (%d%%), renews %s', gbs(cap.used), cap.quota_gb, +cap.used * 100 / q, cap.end_date)
+			: sprintf('%s since %s (unlimited)', gbs(cap.used), cap.start_date) ]);
+	}
+	let conn = ubus_mod.connect(null, 30);
+	if (conn) {
+		let c = conn.call('luci.mt6890', 'status') || {};
+		let net = { 'NR-SA': '5G SA', 'NR-NSA': '5G NSA', 'LTE': '4G' }[c.act] || c.act;
+		if (c.wan_up != null) push(f, [ 'Internet', c.wan_up ? sprintf('online, %s%s', net || 'mobile', c.signal && c.signal.rsrp != null ? sprintf(', RSRP %d dBm', c.signal.rsrp) : '') : 'DOWN' ]);
+		let si = conn.call('system', 'info') || {};
+		if (si.uptime) push(f, [ 'Uptime', sprintf('%dd %dh', si.uptime / 86400, (si.uptime % 86400) / 3600) ]);
+		if (si.memory) push(f, [ 'Memory', sprintf('%d%% used', 100 - (si.memory.available || si.memory.free) * 100 / si.memory.total) ]);
+		conn.disconnect();
+	}
+	/* calls since the last report */
+	let calls = 0, ans = 0, missed = 0;
+	for (let l in split(fs.readfile(CDR) || '', '\n')) {
+		let c = csv(l);
+		if (length(c) < 15) continue;
+		let t = 0;
+		let m = match(c[9], /^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)$/);
+		if (m) t = timegm({ year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] });   /* CDR times are UTC */
+		if (t < since || !match(c[5] + c[6], /trunk-/)) continue;
+		calls++;
+		if (c[14] == 'ANSWERED') ans++; else if (match(c[3], /^sipgw-(in|ring)-/)) missed++;
+	}
+	push(f, [ 'Calls', calls ? sprintf('%d (%d answered, %d missed)', calls, ans, missed) : 'none' ]);
+	let ab = null;
+	try { ab = json(fs.readfile('/var/run/adb_runtime.json') || ''); } catch (e) {}
+	if (ab && ab.blocked_domains) push(f, [ 'Ad blocking', sprintf('%s, %s domains', ab.adblock_status, ab.blocked_domains) ]);
+	return f;
+}
+
+if (mode == 'report') {
+	let st = load_state() || {};
+	let r = send(msg('📊', 'Report', build_report(st.report_at || (time() - 86400))));
+	if (r.ok) { st.report_at = time(); save_state(st); }
+	print(sprintf('%J\n', { ok: !!r.ok, error: r.ok ? null : (r.description || 'error') }));
+	exit(0);
+}
+
 if (mode == 'test') {
 	let r = send(msg('✅', 'Telegram notifications work', [ [ 'Router', label ], [ 'Address', lanip ? 'http://' + lanip : null ] ]));
 	print(sprintf('%J\n', { ok: !!r.ok, error: r.ok ? null : (r.description || 'error') }));
@@ -296,6 +345,16 @@ if (cfg.voicemail != '0') {
 			sent++;
 		}
 		push(st.vm, v.key);
+	}
+}
+
+/* scheduled report: report = daily | weekly (Mondays), at report_hour */
+if (cfg.report == 'daily' || cfg.report == 'weekly') {
+	let lt = localtime(), today = sprintf('%04d-%02d-%02d', lt.year, lt.mon, lt.mday);
+	let hour = +(cfg.report_hour || 9);
+	if (lt.hour == hour && st.report_day != today && (cfg.report == 'daily' || lt.wday == 1)) {
+		let r = send(msg('📊', cfg.report == 'weekly' ? 'Weekly report' : 'Daily report', build_report(st.report_at || (time() - 86400))));
+		if (r.ok) { st.report_day = today; st.report_at = time(); sent++; }
 	}
 }
 

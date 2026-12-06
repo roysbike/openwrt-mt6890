@@ -1,0 +1,50 @@
+# Send chosen services (Telegram, WhatsApp, ...) through a VPN; everything
+# else keeps going out directly (fork addition). Edited on LuCI
+# Network > VPN routing. Prefixes come from the services' ASNs (RIPEstat,
+# the same data bgp.he.net shows under Prefixes), refreshed weekly.
+config main 'main'
+	option enabled '0'
+	# VPN device (tun0, wg0) or netifd interface name; the page's OpenVPN
+	# connection uses tun9
+	option device 'tun9'
+	# 1: when the VPN is down these services are blocked instead of going direct
+	option killswitch '0'
+
+config service 'telegram'
+	option name 'Telegram (chats and calls)'
+	option enabled '0'
+	list asn 'AS62041'
+	list asn 'AS62014'
+	list asn 'AS59930'
+	list asn 'AS44907'
+	list asn 'AS211157'
+
+config service 'meta'
+	option name 'WhatsApp, Instagram, Facebook (Meta)'
+	option enabled '0'
+	list asn 'AS32934'
+	list asn 'AS63293'
+	list asn 'AS54115'
+
+config service 'x'
+	option name 'X (Twitter)'
+	option enabled '0'
+	list asn 'AS13414'
+	list asn 'AS35995'
+
+config service 'zoom'
+	option name 'Zoom'
+	option enabled '0'
+	list asn 'AS30103'
+
+config service 'google'
+	option name 'Google and YouTube'
+	option enabled '0'
+	list asn 'AS15169'
+	list asn 'AS36040'
+	list asn 'AS43515'
+
+# your own list: ASNs and/or networks (CIDR)
+config service 'custom'
+	option name 'My list'
+	option enabled '0'

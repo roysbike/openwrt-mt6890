@@ -1,0 +1,135 @@
+#!/bin/sh
+# Selective routing through a VPN (fork addition).
+#   mt6890-vpnroute update   fetch each enabled service's prefixes (RIPEstat)
+#   mt6890-vpnroute apply    (re)build ipsets, marks, NAT and the policy route
+#   mt6890-vpnroute stop     remove everything
+#   mt6890-vpnroute status   JSON for LuCI
+# LAN packets to a selected service's networks get mark 0x10000 (own bit:
+# SQM uses 0xff, mwan3 0x3f00); rule prio 1500 sends that mark to table 200,
+# whose default route is the VPN device. VPN down: no route in table 200, so
+# the lookup falls through to the normal tables (direct), unless killswitch
+# puts an 'unreachable' there. Only IPv4: the LAN has no routed IPv6.
+. /lib/functions.sh
+. /usr/share/libubox/jshn.sh
+
+DIR=/etc/mt6890-vpnroute
+MARK=0x10000
+TABLE=200
+PRIO=1500
+CH=mt6890_vpnroute
+SET=vpnroute_v4
+
+valid_net() { case "$1" in *[!0-9./]*|'') return 1 ;; */*) return 0 ;; *) return 1 ;; esac; }
+
+fetch_asn() { # AS123 -> IPv4 prefixes on stdout
+	uclient-fetch -q -T 30 -O - "https://stat.ripe.net/data/announced-prefixes/data.json?resource=$1" 2>/dev/null |
+		jsonfilter -e '@.data.prefixes[*].prefix' 2>/dev/null | grep -v ':' 
+}
+
+update_one() {
+	local s="$1" en asn nets a n tmp
+	config_get_bool en "$s" enabled 0
+	[ "$en" = 1 ] || return 0
+	config_get asn "$s" asn
+	config_get nets "$s" prefix
+	mkdir -p "$DIR"; tmp="$DIR/$s.lst.tmp"; : > "$tmp"
+	for a in $asn; do
+		case "$a" in [Aa][Ss][0-9]*|[0-9]*) ;; *) continue ;; esac
+		a="AS${a#[Aa][Ss]}"
+		fetch_asn "$a" >> "$tmp" || true
+	done
+	for n in $nets; do valid_net "$n" && echo "$n" >> "$tmp"; done
+	# keep the old list when the download gave nothing (offline, API down)
+	if [ -s "$tmp" ]; then sort -u "$tmp" > "$DIR/$s.lst"; rm -f "$tmp"; logger -t vpnroute "$s: $(wc -l < "$DIR/$s.lst") networks"
+	else rm -f "$tmp"; logger -t vpnroute "$s: download failed, keeping the old list"; fi
+}
+
+dev_of() { # device option -> real device name
+	local d="$1" l3
+	[ -d "/sys/class/net/$d" ] && { echo "$d"; return; }
+	json_load "$(ubus call network.interface."$d" status 2>/dev/null)" 2>/dev/null && json_get_var l3 l3_device
+	echo "$l3"
+}
+
+stop() {
+	while ip rule del fwmark $MARK/$MARK table $TABLE prio $PRIO 2>/dev/null; do :; done
+	ip route flush table $TABLE 2>/dev/null
+	iptables -w -t mangle -D PREROUTING -j $CH 2>/dev/null
+	iptables -w -t mangle -F $CH 2>/dev/null; iptables -w -t mangle -X $CH 2>/dev/null
+	iptables -w -t nat -D POSTROUTING -j $CH 2>/dev/null
+	iptables -w -t nat -F $CH 2>/dev/null; iptables -w -t nat -X $CH 2>/dev/null
+	iptables -w -D FORWARD -j $CH 2>/dev/null
+	iptables -w -F $CH 2>/dev/null; iptables -w -X $CH 2>/dev/null
+	ipset destroy $SET 2>/dev/null
+	return 0
+}
+
+add_list() { local en; config_get_bool en "$1" enabled 0; [ "$en" = 1 ] && [ -s "$DIR/$1.lst" ] && cat "$DIR/$1.lst"; }
+
+apply() {
+	local en dev ks name
+	config_load mt6890-vpnroute
+	config_get_bool en main enabled 0
+	config_get dev main device tun9
+	config_get_bool ks main killswitch 0
+	stop
+	[ "$en" = 1 ] || return 0
+	# networks of every enabled service, in one set
+	{ echo "create $SET hash:net family inet hashsize 1024 maxelem 131072 -exist"
+	  config_foreach add_list service | while read -r n; do valid_net "$n" && echo "add $SET $n -exist"; done
+	} | ipset restore -exist
+	iptables -w -t mangle -N $CH
+	iptables -w -t mangle -A $CH -i br-lan -m set --match-set $SET dst -j MARK --set-xmark $MARK/$MARK
+	iptables -w -t mangle -I PREROUTING 1 -j $CH
+	ip rule add fwmark $MARK/$MARK table $TABLE prio $PRIO
+	name="$dev"; dev="$(dev_of "$dev")"
+	if [ -n "$dev" ] && [ -d "/sys/class/net/$dev" ] && ip link show "$dev" | grep -q "UP"; then
+		ip route replace default dev "$dev" table $TABLE
+		iptables -w -t nat -N $CH; iptables -w -t nat -A $CH -o "$dev" -j MASQUERADE; iptables -w -t nat -I POSTROUTING 1 -j $CH
+		iptables -w -N $CH
+		iptables -w -A $CH -i br-lan -o "$dev" -j ACCEPT
+		iptables -w -A $CH -i "$dev" -o br-lan -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+		iptables -w -I FORWARD 1 -j $CH
+		logger -t vpnroute "routing $(ipset list $SET | grep -c '/') networks via $dev"
+	elif [ "$ks" = 1 ]; then
+		ip route replace unreachable default table $TABLE
+		logger -t vpnroute "VPN $name down: selected services blocked (kill switch)"
+	else
+		logger -t vpnroute "VPN $name down: selected services go direct"
+	fi
+}
+
+status() {
+	local en dev d up=0
+	config_load mt6890-vpnroute
+	config_get_bool en main enabled 0
+	config_get dev main device tun9
+	d="$(dev_of "$dev")"
+	[ -n "$d" ] && ip link show "$d" 2>/dev/null | grep -q "UP" && up=1
+	json_init
+	json_add_boolean enabled "$en"
+	json_add_string device "$d"
+	json_add_boolean vpn_up "$up"
+	json_add_boolean active "$(ip rule | grep -q "lookup $TABLE" && echo 1 || echo 0)"
+	json_add_string via "$(ip route show table $TABLE 2>/dev/null | head -n1)"
+	json_add_int networks "$(ipset list $SET 2>/dev/null | grep -c '/')"
+	json_add_int packets "$(iptables -w -t mangle -L $CH -v -x -n 2>/dev/null | awk '/MARK/ {print $1; exit}')"
+	json_add_object lists
+	for f in "$DIR"/*.lst; do
+		[ -f "$f" ] || continue
+		json_add_object "$(basename "$f" .lst)"
+		json_add_int count "$(wc -l < "$f")"
+		json_add_int updated "$(date -r "$f" +%s)"
+		json_close_object
+	done
+	json_close_object
+	json_dump
+}
+
+case "$1" in
+update) config_load mt6890-vpnroute; config_foreach update_one service; apply ;;
+apply) apply ;;
+stop) stop ;;
+status) status ;;
+*) echo "usage: $0 update|apply|stop|status" >&2; exit 1 ;;
+esac
