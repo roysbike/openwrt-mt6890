@@ -154,19 +154,6 @@
 			]
 		}
 	},
-	"admin/mobile/telegram": {
-		"title": "Telegram",
-		"order": 70,
-		"action": {
-			"type": "view",
-			"path": "mt6890/telegram"
-		},
-		"depends": {
-			"acl": [
-				"luci-app-mt6890-telegram"
-			]
-		}
-	},
 	"admin/system/homekit": {
 		"title": "HomeKit",
 		"order": 15,
@@ -181,6 +168,31 @@
 			"uci": {
 				"mt6890-homekit": true
 			}
+		}
+	},
+	"admin/notifications": {
+		"title": "Notifications",
+		"order": 75,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-telegram"
+			]
+		}
+	},
+	"admin/notifications/telegram": {
+		"title": "Telegram",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "mt6890/telegram"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-telegram"
+			]
 		}
 	}
 }

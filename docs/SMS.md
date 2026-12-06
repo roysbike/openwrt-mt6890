@@ -20,7 +20,7 @@ tool runs, so the system's newer libubus/libuci are never shadowed. `<dest-root>
 
 ## Telegram
 
-**5G & VoIP → Telegram** (`/etc/config/mt6890-telegram`, service `mt6890-telegram`,
+**Notifications → Telegram** (`/etc/config/mt6890-telegram`, service `mt6890-telegram`,
 `/usr/libexec/mt6890-telegram/tg.uc`). The router polls every 15 s – 5 min and sends to your own bot:
 new SMS (decoded on the router, long messages joined, optionally deleted from the SIM afterwards),
 missed calls from the VoIP providers (Asterisk CDR) and new voicemail. Only outbound HTTPS to

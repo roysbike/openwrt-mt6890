@@ -6,7 +6,7 @@
 'require ui';
 
 /*
- * 5G & VoIP > Telegram (fork addition): forward new SMS, missed calls and
+ * Notifications > Telegram (fork addition): forward new SMS, missed calls and
  * new voicemail to a Telegram chat through your own bot. The router polls
  * (no inbound connection needed, works behind carrier NAT).
  */
@@ -49,7 +49,7 @@ return view.extend({
 	render: function() {
 		var self = this, m, s, o;
 		m = new form.Map('mt6890-telegram', _('Telegram notifications'),
-			_('New SMS, missed calls and voicemail are sent to Telegram through your own bot. Nothing leaves the router except these messages to api.telegram.org.'));
+			_('The router reports to Telegram through your own bot: new SMS, missed calls and voicemail for now, more router events later. Nothing leaves the router except these messages to api.telegram.org.'));
 
 		s = m.section(form.NamedSection, 'main', 'telegram');
 		s.tab('bot', _('Bot'));

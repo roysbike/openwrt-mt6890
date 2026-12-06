@@ -47,6 +47,7 @@ return baseclass.extend({
 		firewall:  '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
 		dhcp:      '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/>',
 		routing:   '<circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M6 16V8a4 4 0 014-4h4"/><path d="M18 8v8a4 4 0 01-4 4h-4"/>',
+		notifications:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
 		statistics:'<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/>',
 		logout:    '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
 		'uniwrt-netmap': '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4.5M12 12l-5.4 4.8M12 12l5.4 4.8"/>',
@@ -105,7 +106,7 @@ return baseclass.extend({
 	   keeps its own category visible. */
 	SIMPLE: {
 		'home': true, 'uniwrt-overview': true, 'uniwrt-netmap': true, 'mobile': true,
-		'statistics': true, 'logout': true,
+		'statistics': true, 'notifications': true, 'logout': true,
 		'network': [ 'internet', 'home', 'wifi', 'portfw', 'qos', 'ethwan' ],
 		'system': [ 'homekit', 'admin', 'flash', 'reboot' ],
 		'vpn': [ 'wireguard' ]
