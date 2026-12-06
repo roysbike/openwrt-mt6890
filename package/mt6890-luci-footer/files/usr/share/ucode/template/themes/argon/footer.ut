@@ -40,8 +40,8 @@
 			{% let portver = 'port'; %}
 			{% try { let portmatch = match(readfile('/etc/mt6890_release'), /MT6890_PORT_VERSION=(\S+)/); if (portmatch) portver = 'port ' + portmatch[1]; } catch(e) { } %}
 			<span class="mt6890-port-credit">
-				D-Link DWR-2000M A3 (MT6890) {{ portver }} &mdash; developed &amp; maintained by
-				<a href="https://github.com/Mr-JoE1" target="_blank" rel="noreferrer">Maher</a>
+				D-Link-DWR2000M (Fork) {{ portver }} &mdash;
+				<a href="https://github.com/roysbike/openwrt-mt6890" target="_blank" rel="noreferrer">github.com/roysbike/openwrt-mt6890</a>
 			</span>
 
 			<ul class="breadcrumb pull-right" id="modemenu" style="display:none"></ul>

@@ -9,7 +9,7 @@
 
 	const boardinfo = ubus.call('system', 'board');
 	/* the vendor DTB reports the reference board ("MediaTek evb6890v1_64_cpe_nand") */
-	const model = match(boardinfo.model ?? '', /evb6890/) ? 'DWR-2000M A3 (MT6890)' : (boardinfo.model ?? '');
+	const model = match(boardinfo.model ?? '', /evb6890/) ? 'MT6890' : (boardinfo.model ?? '');
 
 	http.prepare_content('text/html; charset=UTF-8');
 -%}
@@ -40,8 +40,8 @@
 				<a class="cpe-brand" href="/">
 					<img src="{{ media }}/logo.svg" alt="" width="34" height="34">
 					<span>
-						<b>{{ striptags(boardinfo.hostname ?? '?') }}</b>
-						<small>{{ striptags(model) }}</small>
+						<b>D-Link-DWR2000M (Fork)</b>
+						<small>{{ striptags(boardinfo.hostname ?? '?') }} &middot; {{ striptags(model) }}</small>
 					</span>
 				</a>
 				<div id="indicators"></div>

@@ -71,7 +71,7 @@ check "D4: footer reads /etc/mt6890_release" has "$FOOT" "readfile('/etc/mt6890_
 check "D4: footer matches MT6890_PORT_VERSION= from the stamp" has "$FOOT" 'MT6890_PORT_VERSION=(\S+)'
 check "D4: footer falls back to plain 'port' when the stamp is missing" has "$FOOT" "let portver = 'port';"
 check "D4: footer credit renders the port version" has "$FOOT" "{{ portver }}"
-check "D4: footer credit line kept (DWR-2000M + Maher)" has "$FOOT" "D-Link DWR-2000M A3 (MT6890)"
+check "D4: footer credit line kept (fork name)" has "$FOOT" "D-Link-DWR2000M (Fork)"
 
 # --- E1: luci-theme-argon vendored at upstream 5d6a6e8 (v3.2.0) ---
 ARG="$TOP/package/luci-theme-argon"
@@ -125,12 +125,13 @@ check "E2: argon footer reads /etc/mt6890_release" has "$AFOOT" "readfile('/etc/
 check "E2: argon footer matches MT6890_PORT_VERSION= from the stamp" has "$AFOOT" 'MT6890_PORT_VERSION=(\S+)'
 check "E2: argon footer falls back to plain 'port' when the stamp is missing" has "$AFOOT" "let portver = 'port';"
 check "E2: argon footer credit renders the port version" has "$AFOOT" "{{ portver }}"
-check "E2: argon footer credit line kept (DWR-2000M + Maher)" has "$AFOOT" "D-Link DWR-2000M A3 (MT6890)"
+check "E2: argon footer credit line kept (fork name)" has "$AFOOT" "D-Link-DWR2000M (Fork)"
 check "E2: Makefile DEPENDS on luci-theme-argon" grep -q '+luci-theme-argon' "$FMK"
 check "E2: Makefile DEPENDS on luci-theme-bootstrap" grep -q '+luci-theme-bootstrap' "$FMK"
 check "E2: Makefile installs the argon footer override" grep -q 'themes/argon/footer.ut' "$FMK"
 check "E2: Makefile installs the 97 uci-defaults" grep -q '97-mt6890-luci-theme' "$FMK"
-check "E2: Makefile PKG_VERSION bumped to 2" grep -qx 'PKG_VERSION:=2' "$FMK"
+check "E2: Makefile PKG_VERSION bumped to 3 (CPE theme default)" grep -qx 'PKG_VERSION:=3' "$FMK"
+check "E2: Makefile DEPENDS on luci-theme-cpe" grep -q '+luci-theme-cpe' "$FMK"
 check "E2: 97 uci-defaults shipped" [ -f "$THEME97" ]
 check "E2: 97 sets luci.main.mediaurlbase to argon" has "$THEME97" "mediaurlbase='/luci-static/argon'"
 check "E2: 97 sets luci.themes.Argon" has "$THEME97" "luci.themes.Argon='/luci-static/argon'"
@@ -155,16 +156,18 @@ EOF
 	cp "$UCI_E2_LOG" "$E2T/first.log"
 	( PATH="$E2T/bin:$PATH" sh "$THEME97" ); r2=$?
 	check "E2: 97 exits 0 (re-run)" [ "$r2" -eq 0 ]
-	check "E2: 97 uci calls are exactly set/set/commit" \
-		[ "$(cat "$E2T/first.log")" = "uci set luci.main.mediaurlbase=/luci-static/argon
-uci set luci.themes.Argon=/luci-static/argon
+	# no /www/luci-static/cpe on the build host -> Argon is the fallback default
+	check "E2: 97 uci calls are exactly set/set/commit (no CPE theme -> argon)" \
+		[ "$(cat "$E2T/first.log")" = "uci set luci.themes.Argon=/luci-static/argon
+uci set luci.main.mediaurlbase=/luci-static/argon
 uci commit luci" ]
+	check "E2: 97 picks the CPE theme when it is installed" has "$THEME97" "mediaurlbase='/luci-static/cpe'"
 	check "E2: 97 re-run issues the same fixed calls (idempotent)" \
 		[ "$(cat "$E2T/first.log")" = "$(tail -n 3 "$UCI_E2_LOG")" ]
 	rm -rf "$E2T"
 fi
 
-# --- G1 (v3.2.1): hostname default Mr-JoE1-DWR2000M, guarded ---
+# --- G1 (v3.2.1): hostname default D-Link-DWR2000M (fork; upstream Mr-JoE1-DWR2000M), guarded ---
 # Stock shipped hostname 'MobileRouter' (evidence/uci-full.txt:
 # system.@system[0].hostname='MobileRouter'); v3.2.0 set the same name
 # unconditionally. v3.2.1: default Mr-JoE1-DWR2000M (owner credit) but ONLY
@@ -212,8 +215,8 @@ EOF
 	g1_new() { # a default hostname is replaced
 		g1_run
 		check "G1: hostname '$1' -> rc 0" [ "$rc" -eq 0 ]
-		check "G1: hostname '$1' -> Mr-JoE1-DWR2000M set" \
-			has "$UCI_G1_LOG" "set system.@system[0].hostname='Mr-JoE1-DWR2000M'"
+		check "G1: hostname '$1' -> D-Link-DWR2000M set" \
+			has "$UCI_G1_LOG" "set system.@system[0].hostname='D-Link-DWR2000M'"
 	}
 	g1_keep() { # a user hostname is kept
 		g1_run
@@ -493,8 +496,8 @@ G4B="$TOP/target/linux/mt6890/base-files/etc/banner"
 G4S="$TOP/target/linux/mt6890/base-files/etc/profile.d/20-mt6890-status.sh"
 check "G4: banner exists" [ -f "$G4B" ]
 check "G4: banner is pure ASCII" eval "! LC_ALL=C grep -qP '[^\\x00-\\x7F]' '$G4B'"
-check "G4: banner credits Mr-JoE1" has "$G4B" "Mr-JoE1"
-check "G4: banner has the github URL" has "$G4B" "https://github.com/Mr-JoE1/openwrt-mt6890"
+check "G4: banner names the fork" has "$G4B" "D-Link-DWR2000M (Fork)"
+check "G4: banner has the github URL" has "$G4B" "https://github.com/roysbike/openwrt-mt6890"
 check "G4: banner width <= 70 cols" eval "! awk 'length(\$0) > 70 { f = 1 } END { exit !f }' '$G4B'"
 check "G4: banner has no placeholders" eval "! grep -q '%[A-Za-z]' '$G4B'"
 check "G4: status script shipped" [ -f "$G4S" ]
