@@ -1,0 +1,10 @@
+#!/bin/sh
+# re-apply the QoS classes after every firewall reload (fw3 include)
+uci -q get firewall.mt6890_qos >/dev/null || {
+	uci set firewall.mt6890_qos=include
+	uci set firewall.mt6890_qos.type=script
+	uci set firewall.mt6890_qos.path=/usr/lib/mt6890/qos-firewall.sh
+	uci set firewall.mt6890_qos.reload=1
+	uci commit firewall
+}
+exit 0

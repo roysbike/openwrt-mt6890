@@ -136,3 +136,32 @@ Snapshots contain Wi-Fi keys and SIP passwords: keep copies off the router priva
 
 The Home page topology now shows both uplinks (5G WAN, Ethernet WAN on `eth0.2`) with active/standby state,
 the router, the LAN devices and the analog phone on the FXS port (extension, registration of its bridge).
+
+## 11. SQM with HW NAT (`mt6890-qos`) and the auto-rollback (`mt6890-safetest`)
+
+**Why SQM did nothing:** `hw_nat` binds a flow into the PPE after 30 packets/s (`PPE_BIND_RATE` at
+`0x1b100e28` = `0x0001001e`); bound packets bypass the qdisc (10 s upload: qdisc 0.4 MB vs device 64 MB).
+Unloading `hw_nat` or `hwnat -O 1` (MD hook off) cut the internet (2026-12-06). The safe knob is the
+bind threshold: `echo 1 <pps> > /proc/hnat/hnat_setting` (read back: `cat` it, values land in dmesg).
+At 65535 pps every flow stays on the CPU and passes tc; the PPE/MDMA path itself is untouched.
+
+Measured through the router (Cloudflare, 6×25 MB down / 60 MB up, ping 1.1.1.1 under load):
+
+| State | Down | Up | Ping under upload load avg/max | CPU |
+|---|---|---|---|---|
+| stock (threshold 30, SQM off) | 256 Mbit/s | 50 Mbit/s | 210 / 470 ms | 6% |
+| threshold 65535, SQM off | 250 Mbit/s | 47 Mbit/s | 225 / 471 ms | 10% |
+| threshold 65535, SQM simple.qos 230/42 Mbit + classes | 251 Mbit/s | 37 Mbit/s | 32 / 44 ms | 12–13% |
+
+Ingress shaping (IFB) sees almost nothing: modem RX reaches the stack past `tc ingress`. Download
+bufferbloat is moderate (~30 ms avg) and left alone; upload, where voice suffers, is fixed.
+
+`/etc/init.d/mt6890-qos` (config `/etc/config/mt6890-qos`, fw3 include `/usr/lib/mt6890/qos-firewall.sh`):
+while SQM is enabled it sets the threshold and a mangle chain `MT6890_QOS` (FORWARD + OUTPUT) that marks
+DSCP for simple.qos: voice UDP ports (Asterisk RTP 10000–20000, SIP, STUN/TURN, FaceTime, Zoom, Meet) EF,
+SSH/SIP-TLS AF42 -> priority class 1:11; TCP connections with >10 MB upstream CS1 -> background 1:13.
+SQM off -> threshold 30, chain removed.
+
+`mt6890-safetest run <name> '<apply>' '<revert>' [window]`: snapshot, apply, detached watchdog; reverts
+after 60 s without internet (reboots if still offline 90 s later) or when not confirmed within the window.
+Both paths were tested on the router (unconfirmed window; ICMP to the probe hosts blocked).

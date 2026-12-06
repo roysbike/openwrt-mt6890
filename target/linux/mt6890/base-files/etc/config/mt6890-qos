@@ -1,0 +1,24 @@
+# Traffic classes for SQM (fork addition). Used by /etc/init.d/mt6890-qos
+# while SQM (Network > SQM) is enabled on the WAN.
+#   hnat_threshold  HW NAT bind threshold in packets/s while SQM is on.
+#                   Flows below it stay on the CPU and pass the shaper;
+#                   65535 keeps every flow in software (stock: 30).
+#   voice_udp       UDP ports (either side) marked EF -> priority class:
+#                   Asterisk RTP, SIP, STUN/TURN, WhatsApp, FaceTime,
+#                   Zoom, Teams, Meet. Not IPsec 500/4500: a VPN would
+#                   be capped to the priority class rate.
+#   interactive_tcp TCP ports marked AF42 -> priority class (SSH, SIP-TLS).
+#   bulk_mb         TCP connections that sent more than this many MB
+#                   upstream are marked CS1 -> background class.
+config qos 'main'
+	option enabled '1'
+	option hnat_threshold '65535'
+	option bulk_mb '10'
+	list voice_udp '5060:5061'
+	list voice_udp '10000:20000'
+	list voice_udp '3478:3497'
+	list voice_udp '16384:16387'
+	list voice_udp '8801:8810'
+	list voice_udp '19302:19309'
+	list interactive_tcp '22'
+	list interactive_tcp '5061'

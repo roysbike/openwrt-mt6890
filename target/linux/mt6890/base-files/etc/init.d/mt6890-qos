@@ -1,0 +1,74 @@
+#!/bin/sh /etc/rc.common
+# Traffic classes + HW NAT bind threshold for SQM (fork addition).
+# HW NAT (hw_nat) offloads a flow after 30 packets/s and the packets then
+# bypass tc, so SQM shapes nothing. While SQM is enabled on the WAN, the
+# bind threshold is raised (flows stay on the CPU, ~250 Mbit/s measured at
+# ~10% CPU) and mangle rules set DSCP so simple.qos puts voice and
+# interactive traffic in its priority class and big uploads in background.
+# SQM off or this service disabled -> stock threshold 30, rules removed.
+# Re-applied by a firewall include after every firewall reload.
+START=99
+USE_PROCD=1
+
+C=MT6890_QOS
+HNAT=/proc/hnat/hnat_setting
+
+rules_del() {
+	iptables -t mangle -D FORWARD -j $C 2>/dev/null
+	iptables -t mangle -D OUTPUT -j $C 2>/dev/null
+	iptables -t mangle -F $C 2>/dev/null
+	iptables -t mangle -X $C 2>/dev/null
+}
+
+add() { iptables -t mangle -A $C "$@"; }
+
+rules_add() {
+	local p mb
+	rules_del
+	iptables -t mangle -N $C || return 1
+	for p in $(uci -q get mt6890-qos.main.voice_udp); do
+		add -p udp --dport "$p" -j DSCP --set-dscp-class EF
+		add -p udp --sport "$p" -j DSCP --set-dscp-class EF
+	done
+	for p in $(uci -q get mt6890-qos.main.interactive_tcp); do
+		add -p tcp --dport "$p" -j DSCP --set-dscp-class AF42
+		add -p tcp --sport "$p" -j DSCP --set-dscp-class AF42
+	done
+	mb=$(uci -q get mt6890-qos.main.bulk_mb)
+	[ -n "$mb" ] && [ "$mb" -gt 0 ] 2>/dev/null &&
+		add -p tcp -m dscp --dscp 0 -m connbytes --connbytes $((mb * 1000000)): \
+			--connbytes-dir original --connbytes-mode bytes -j DSCP --set-dscp-class CS1
+	iptables -t mangle -A FORWARD -j $C
+	iptables -t mangle -A OUTPUT -j $C
+}
+
+sqm_on() {
+	[ "$(uci -q get mt6890-qos.main.enabled)" = 1 ] || return 1
+	[ "$(uci -q get sqm.wan.enabled)" = 1 ]
+}
+
+threshold() {
+	[ -w $HNAT ] && echo "1 $1" > $HNAT
+}
+
+start_service() {
+	if sqm_on; then
+		threshold "$(uci -q get mt6890-qos.main.hnat_threshold || echo 65535)"
+		rules_add
+		logger -t mt6890-qos "SQM on: HW NAT bind threshold raised, traffic classes set"
+	else
+		threshold 30
+		rules_del
+	fi
+}
+
+stop_service() {
+	threshold 30
+	rules_del
+}
+
+reload_service() { start_service; }
+
+service_triggers() {
+	procd_add_reload_trigger mt6890-qos sqm
+}

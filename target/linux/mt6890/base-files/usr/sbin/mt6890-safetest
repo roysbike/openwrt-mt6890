@@ -1,0 +1,89 @@
+#!/bin/sh
+# Dead-man switch for risky runtime changes (fork addition).
+#   mt6890-safetest run <name> '<apply cmd>' '<revert cmd>' [window_s]
+#       snapshot (mt6890-backup), run <apply>, then a detached watchdog:
+#       - internet (ping 1.1.1.1 / 8.8.8.8 / 9.9.9.9) checked every 10 s;
+#         60 s without it -> <revert>; still down 90 s later -> reboot
+#       - not confirmed within window_s (default 300) -> <revert>
+#   mt6890-safetest confirm    keep the change, stop the watchdog
+#   mt6890-safetest revert     run <revert> now
+#   mt6890-safetest status
+# Changes under test must be runtime-only (not persisted), so a reboot
+# also undoes them. The watchdog runs with setsid: losing the SSH session
+# does not stop it. Log: logread -e mt6890-safetest. POSIX sh (busybox).
+
+S=/tmp/mt6890-safetest
+mkdir -p "$S"
+
+log() { logger -t mt6890-safetest "$*"; echo "mt6890-safetest: $*"; }
+
+online() {
+	local h
+	for h in 1.1.1.1 8.8.8.8 9.9.9.9; do
+		ping -c 1 -W 3 "$h" >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+
+do_revert() { # <reason>
+	[ -f "$S/revert" ] || return 0
+	log "reverting '$(cat "$S/name")': $1"
+	sh "$S/revert" >>"$S/log" 2>&1
+	rm -f "$S/revert"
+	echo "reverted: $1" > "$S/state"
+}
+
+watchdog() { # <window>
+	local end fails=0 now
+	end=$(( $(date +%s) + $1 ))
+	echo $$ > "$S/pid"
+	while [ -f "$S/revert" ]; do
+		sleep 10
+		[ -f "$S/revert" ] || break
+		if online; then fails=0; else fails=$((fails + 1)); log "no internet ($((fails * 10)) s)"; fi
+		if [ $fails -ge 6 ]; then
+			do_revert "no internet for 60 s"
+			sleep 90
+			online || { log "still offline after revert: rebooting"; sync; reboot; }
+			break
+		fi
+		now=$(date +%s)
+		[ "$now" -ge "$end" ] && { do_revert "not confirmed within $1 s"; break; }
+	done
+	rm -f "$S/pid"
+}
+
+case "$1" in
+	run)
+		[ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+		[ -f "$S/revert" ] && { echo "a test is already running: $(cat "$S/name")"; exit 1; }
+		online || { echo "no internet now: refusing to start a test"; exit 1; }
+		command -v mt6890-backup >/dev/null && mt6890-backup "before-$2" >/dev/null
+		echo "$2" > "$S/name"
+		printf '%s\n' "$4" > "$S/revert"
+		: > "$S/log"
+		echo "testing" > "$S/state"
+		setsid "$0" _watch "${5:-300}" </dev/null >/dev/null 2>&1 &
+		log "applying '$2' (window ${5:-300} s)"
+		sh -c "$3" >>"$S/log" 2>&1
+		echo "apply rc=$? (confirm with: mt6890-safetest confirm)"
+		;;
+	_watch)
+		watchdog "$2"
+		;;
+	confirm)
+		[ -f "$S/revert" ] || { echo "nothing to confirm ($(cat "$S/state" 2>/dev/null))"; exit 1; }
+		rm -f "$S/revert"
+		echo "confirmed" > "$S/state"
+		log "confirmed '$(cat "$S/name")'"
+		;;
+	revert)
+		do_revert "manual"
+		;;
+	status)
+		echo "test: $(cat "$S/name" 2>/dev/null) state: $(cat "$S/state" 2>/dev/null) watchdog: $(cat "$S/pid" 2>/dev/null || echo none)"
+		;;
+	*)
+		sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+		;;
+esac
