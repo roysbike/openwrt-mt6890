@@ -294,3 +294,24 @@ UniWRT's dark mode and still look the same under CPE.
   __memset` alignment fault; alsa-lib `aplay` triggers it at drain). Use `package/sipgw-fxs/src/pcmtest.c`
   (raw ioctls, `silence_size = 0`, stop with DROP) instead of alsa-lib tools.
 - Next: `sipgw-fxs` daemon - libqlslic for the line, raw-ioctl PCM, Asterisk AudioSocket for the call.
+
+### 17.1 sipgw-fxs bridge (working)
+
+- `package/sipgw-fxs`: `src/sipgw-fxs.c` (bridge), `src/pcmtest.c`, `files/sipgw-fxs.init`.
+  Stock voice files (not in git) go to `/usr/lib/sipgw-fxs/{bin,lib,etc}`: `speech_daemon`,
+  `libmodem-afe-ctrl-server-bin`, `audio-ctrl-service` and their libs incl. `libqlslic.so`.
+- Generator: extension 310 has no SIP endpoint; it rings `Local/s@sipgw-fxs-in` (UserEvent FxsRing,
+  then the bridge Redirects to `answer` -> `AudioSocket(uuid,127.0.0.1:9310)`); dialled numbers are
+  Originated as `Local/<n>@sipgw-fxs-out` -> `sipgw-phones` with the analog caller ID.
+  `manager.conf` is generated (AMI on 127.0.0.1 only, user `sipgw-fxs`, the fxs secret).
+- libqlslic facts: `ql_slic_init(3 /*DXS101*/, mcc)`, events `{int type; u8 dtmf}` with
+  1 on-hook, 2 off-hook, 3 DTMF (value 0-9), 4 flash; `ql_slic_set_tone(1, 17 dial | 19 busy | 21 ringback)`,
+  `ql_slic_set_tone(0, 1)` stops; `ql_slic_set_ring(0|1)`. Init reports a spurious off-hook (ignored 3 s).
+  The library replaces the SIGTERM handler (install ours after init); `ql_slic_deinit()` hangs (not called).
+- Audio quirks: capture from ETDM sometimes arrives **one bit late** (sample >> 1 with a stray top bit);
+  the bridge detects it from signal smoothness and shifts back. AudioSocket messages must go out in one
+  `send()` (Asterisk reads the payload with a single `read()` and hangs up on a short read).
+- Daemons: never `kill -9` `speech_daemon`/afe/audio-ctrl - the modem speech channel stays half-open
+  and only a reboot recovers it. At boot `speech_daemon` fails until the modem is up; the bridge gives
+  up `ql_slic_init()` after 40 s and procd restarts it.
+- Verified: 301 -> 310 (ring, answer, two-way audio), 310 -> 301, dial tone, ringback, busy.
