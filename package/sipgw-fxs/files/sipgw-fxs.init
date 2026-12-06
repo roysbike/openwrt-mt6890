@@ -29,7 +29,11 @@ start_service() {
 	# message lamp for the shared voicemail box
 	local vm mbox=""
 	config_get_bool vm voicemail enabled 0
-	[ "$vm" = 1 ] && mbox="-m 1@sipgw"
+	# stutter dial tone while there are new messages; the FSK lamp is
+	# optional (fxs.mwi_lamp) because the SLIC library rings the phone with it
+	local lamp
+	config_get_bool lamp fxs mwi_lamp 0
+	[ "$vm" = 1 ] && mbox="-m 1@sipgw" && [ "$lamp" = 1 ] && mbox="$mbox -L"
 
 	mkdir -p /tmp/ap_speech; touch /tmp/ap_speech/speech.config
 	[ -e /etc/audio ] || ln -s "$V/etc/audio" /etc/audio

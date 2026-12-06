@@ -65,12 +65,16 @@ VM_DIR="${SIPGW_VM_DIR:-/srv/sipgw-voicemail}"
 VMBOX=""
 config_get_bool vm_en voicemail enabled 0
 config_get vm_ring voicemail ring_seconds 25
-config_get vm_access voicemail access '*97'
+config_get vm_access voicemail access '*97 500'
 config_get vm_pin voicemail pin
 config_get vm_maxmsg voicemail max_messages 20
 config_get vm_maxsecs voicemail max_seconds 120
 is_digits "$vm_ring" && [ -n "$vm_ring" ] && [ "$vm_ring" -ge 5 ] && [ "$vm_ring" -le 120 ] || vm_ring=25
-is_dialstr "$vm_access" || vm_access='*97'
+va=""
+set -f   # '*97' must not glob
+for a in $vm_access; do is_dialstr "$a" && va="$va $a"; done
+set +f
+vm_access="${va# }"; [ -n "$vm_access" ] || vm_access='*97'
 is_digits "$vm_maxmsg" && [ -n "$vm_maxmsg" ] && [ "$vm_maxmsg" -ge 1 ] && [ "$vm_maxmsg" -le 100 ] || vm_maxmsg=20
 is_digits "$vm_maxsecs" && [ -n "$vm_maxsecs" ] && [ "$vm_maxsecs" -ge 10 ] && [ "$vm_maxsecs" -le 600 ] || vm_maxsecs=120
 case "$vm_pin" in *[!0-9]*) log "voicemail: PIN must be digits - ignored"; vm_pin="" ;; esac
@@ -398,9 +402,13 @@ config_foreach add_route route
 	if [ -n "$VMBOX" ]; then
 		echo "; voicemail: listen, record the greeting (0 > 2)"
 		# no PIN: phones on this network open the box directly (option s)
-		if [ -n "$vm_pin" ]; then echo "exten => $vm_access,1,VoiceMailMain($VMBOX)"
-		else echo "exten => $vm_access,1,VoiceMailMain($VMBOX,s)"; fi
-		echo " same => n,Hangup()"
+		set -f
+		for a in $vm_access; do
+			if [ -n "$vm_pin" ]; then echo "exten => $a,1,VoiceMailMain($VMBOX)"
+			else echo "exten => $a,1,VoiceMailMain($VMBOX,s)"; fi
+			echo " same => n,Hangup()"
+		done
+		set +f
 	fi
 	echo "; local phones (exact numbers win over route patterns)"
 	for e in $PHONES; do

@@ -48,7 +48,8 @@ config fxs 'fxs'
 config voicemail 'voicemail'
 	option enabled '0'
 	option ring_seconds '25'
-	option access '*97'
+	# one or more numbers, separated by spaces (500: no '*' needed)
+	option access '*97 500'
 	option max_messages '20'
 	option max_seconds '120'
 	# option pin '1234'   # empty: phones on this network open the box without a PIN

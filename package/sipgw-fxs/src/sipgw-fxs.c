@@ -52,7 +52,8 @@ static int opt_digit_timeout = 4;    /* s */
 static int opt_debug;
 static int opt_cid = 2;            /* caller ID for ql_slic_set_cid: 0 DTMF, 1 FSK SDMF, 2 FSK MDMF (number, name, date/time), -1 off */
 static const char *opt_lib = "libqlslic.so";
-static const char *opt_mbox;          /* voicemail box for the message lamp, e.g. 1@sipgw */
+static const char *opt_mbox;          /* voicemail box, e.g. 1@sipgw: stutter dial tone while it has new messages */
+static int opt_lamp;                  /* also send the FSK message lamp (the DXS library rings the phone briefly with it) */
 
 static void logm(int prio, const char *fmt, ...)
 {
@@ -521,7 +522,9 @@ static void place_call(void)
 		go_idle_or_busy();
 }
 
+static int mwi_want = -1, mwi_sent = -1;  /* new voicemail: 1, none: 0, unknown: -1 */
 static int64_t settle_until;          /* init reports a spurious off-hook */
+static int64_t stutter_until, stutter_next;   /* stutter dial tone = new voicemail */
 
 static void on_slic(int type, unsigned char d)
 {
@@ -544,6 +547,7 @@ static void on_slic(int type, unsigned char d)
 			digits[0] = 0;
 			tone(TONE_DIAL);
 			digit_deadline = now_ms() + 15000;   /* nothing dialled: busy */
+			if (mwi_want > 0) { stutter_until = now_ms() + 2000; stutter_next = now_ms() + 100; }
 			set_state(DIALTONE);
 		}
 		break;
@@ -578,10 +582,9 @@ static void on_slic(int type, unsigned char d)
 
 /* Message waiting lamp (FSK VMWI). Sent only while the line is idle and
    the handset is down; a change during a call waits for the next idle. */
-static int mwi_want = -1, mwi_sent = -1;
 static void mwi_apply(void)
 {
-	if (mwi_want < 0 || mwi_want == mwi_sent || st != IDLE || offhook) return;
+	if (!opt_lamp || mwi_want < 0 || mwi_want == mwi_sent || st != IDLE || offhook) return;
 	if (slic_set_cid(mwi_want ? 3 : 4, "", "") != 0) {
 		logm(LOG_WARNING, "message lamp %s failed", mwi_want ? "on" : "off");
 		mwi_sent = mwi_want;          /* do not retry in a loop */
@@ -707,7 +710,7 @@ int main(int argc, char **argv)
 	int c, one = 1;
 	struct sockaddr_in a = { .sin_family = AF_INET };
 
-	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:d")) != -1) {
+	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:Ld")) != -1) {
 		switch (c) {
 		case 'e': opt_ext = optarg; break;
 		case 'u': opt_ami_user = optarg; break;
@@ -717,9 +720,10 @@ int main(int argc, char **argv)
 		case 'l': opt_lib = optarg; break;
 		case 'C': opt_cid = atoi(optarg); break;
 		case 'm': opt_mbox = optarg; break;
+		case 'L': opt_lamp = 1; break;
 		case 'd': opt_debug = 1; break;
 		default:
-			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox] [-d]\n"
+			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-d]\n"
 				"AMI secret is read from $SIPGW_FXS_SECRET\n");
 			return 2;
 		}
@@ -767,6 +771,7 @@ int main(int argc, char **argv)
 		if (as_fd >= 0) { is = n; p[n].fd = as_fd; p[n].events = POLLIN; n++; }
 		ip = 0;
 		if ((st == DIALTONE || st == DIALING) && digit_deadline - t < wait) wait = digit_deadline - t;
+		if (st == DIALTONE && stutter_until && stutter_next - t < wait) wait = stutter_next - t;
 		if (wait < 0) wait = 0;
 		poll(p, n, (int)wait);
 
@@ -784,6 +789,11 @@ int main(int argc, char **argv)
 			else { tone(TONE_BUSY); set_state(BUSY); }
 		}
 		if (st == RINGING && t >= ring_deadline) go_idle_or_busy();
+		if (stutter_until && (st != DIALTONE || digits[0])) stutter_until = 0;
+		if (stutter_until && st == DIALTONE && t >= stutter_next) {
+			if (t >= stutter_until) { tone(TONE_DIAL); stutter_until = 0; }
+			else { tone(cur_tone ? 0 : TONE_DIAL); stutter_next = t + 100; }
+		}
 		mwi_apply();
 	}
 	call_end();

@@ -103,10 +103,10 @@ return view.extend({
 		o.datatype = 'range(5,120)';
 		o.placeholder = '25';
 
-		o = s.option(form.Value, 'access', _('Listen number'),
-			_('Dial it on any phone to hear the messages. In the menu: 0 > 2 records your own greeting.'));
-		o.placeholder = '*97';
-		o.validate = function(id, v) { return (!v || /^[0-9*#]+$/.test(v)) ? true : _('Digits, * and # only'); };
+		o = s.option(form.Value, 'access', _('Listen numbers'),
+			_('Dial one on any phone to hear the messages; several numbers separated by spaces. In the menu: 0 > 2 records your own greeting. Tip: store it as the network mailbox number on the phone, then the message key dials it.'));
+		o.placeholder = '*97 500';
+		o.validate = function(id, v) { return (!v || /^[0-9*#]+( +[0-9*#]+)*$/.test(v.trim())) ? true : _('Digits, * and # only, separated by spaces'); };
 
 		o = s.option(form.Value, 'pin', _('PIN'),
 			_('Asked when dialling the listen number. Empty: phones on this network open the box directly.'));
@@ -121,6 +121,15 @@ return view.extend({
 		o.datatype = 'range(10,600)';
 		o.placeholder = '120';
 
+		if (uci.get('sipgw', 'fxs')) {
+			s = m.section(form.NamedSection, 'fxs', 'fxs', _('Analog phone'));
+			o = s.option(form.DummyValue, '_stutter', _('New messages'));
+			o.cfgvalue = function() { return _('The dial tone stutters for 2 seconds when you lift the handset.'); };
+			o = s.option(form.Flag, 'mwi_lamp', _('Message lamp'),
+				_('Also light the message indicator on the phone. The phone line hardware rings the phone briefly every time the lamp changes, so it is off by default.'));
+			o.default = '0';
+		}
+
 		return m.render().then(function(form) {
 			return E([], [
 				E('h2', _('Voicemail')),
@@ -128,7 +137,7 @@ return view.extend({
 					_('Messages are stored on the router (about 100 kB per minute) and kept across reboots. The analog phone shows a message lamp while there are new messages; SIP phones get the usual voicemail indicator.')
 				]),
 				E('div', { 'class': 'cbi-section' }, [ E('h3', _('Messages')), box,
-					E('p', { 'class': 'cbi-section-descr' }, [ _('Listen on a phone: dial %s.').format(g.access || '*97') ]) ]),
+					E('p', { 'class': 'cbi-section-descr' }, [ _('Listen on a phone: dial %s.').format((g.access || '*97 500').trim().split(/ +/).join(' ' + _('or') + ' ')) ]) ]),
 				form
 			]);
 		});
