@@ -320,6 +320,6 @@ UniWRT's dark mode and still look the same under CPE.
 
 - `ql_slic_set_cid(type, number, name)` before ringing: 0 DTMF, 1 FSK SDMF, 2 FSK MDMF, 3/4 VMWI on/off.
   The library sends it after the first ring; MDMF carries the router's date/time (Gigaset sets its clock).
-- uci `sipgw.fxs.caller_id` = mdmf (default) | sdmf | dtmf | off. Name: caller name from the provider,
+- uci `sipgw.fxs.cid` = fsk_etsi (default, MDMF) | fsk_bellcore | sdmf | dtmf | off. Name: caller name from the provider,
   else the provider label (`SIPGW_VIA`, set in `sipgw-ring-<trunk>`), max 15 ASCII chars.
 - Verified on a Gigaset DECT base: number and clock shown for 301 -> 310.

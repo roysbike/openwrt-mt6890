@@ -25,6 +25,9 @@ apply() {
 		asterisk -rx "dialplan reload" >/dev/null 2>&1
 		asterisk -rx "module reload cdr" >/dev/null 2>&1
 		asterisk -rx "manager reload" >/dev/null 2>&1
+		asterisk -rx "module load app_voicemail.so" >/dev/null 2>&1
+		asterisk -rx "module load res_convert.so" >/dev/null 2>&1
+		asterisk -rx "voicemail reload" >/dev/null 2>&1
 	fi
 }
 

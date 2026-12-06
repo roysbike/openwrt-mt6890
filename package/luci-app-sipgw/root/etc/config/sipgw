@@ -42,6 +42,17 @@ config fxs 'fxs'
 	# number dialled as soon as the handset is lifted (empty = dial tone)
 	option hotline ''
 
+# Voicemail: unanswered inbound calls (ring_seconds) go to one shared box;
+# phones dial "access" to listen. Messages are kept on flash in
+# /srv/sipgw-voicemail (max_messages x max_seconds, GSM ~1.6 kB/s).
+config voicemail 'voicemail'
+	option enabled '0'
+	option ring_seconds '25'
+	option access '*97'
+	option max_messages '20'
+	option max_seconds '120'
+	# option pin '1234'   # empty: phones on this network open the box without a PIN
+
 config trunk 'novofon'
 	option enabled '0'
 	option type 'novofon'

@@ -52,6 +52,7 @@ static int opt_digit_timeout = 4;    /* s */
 static int opt_debug;
 static int opt_cid = 2;            /* caller ID for ql_slic_set_cid: 0 DTMF, 1 FSK SDMF, 2 FSK MDMF (number, name, date/time), -1 off */
 static const char *opt_lib = "libqlslic.so";
+static const char *opt_mbox;          /* voicemail box for the message lamp, e.g. 1@sipgw */
 
 static void logm(int prio, const char *fmt, ...)
 {
@@ -404,6 +405,7 @@ static void ami_connect(void)
 	ami_cmd("Action: Login\r\nUsername: %s\r\nSecret: %s\r\nEvents: call,user\r\n",
 		opt_ami_user, opt_ami_secret ? opt_ami_secret : "");
 	logm(LOG_INFO, "AMI connected");
+	if (opt_mbox) ami_cmd("Action: MailboxCount\r\nActionID: mwi\r\nMailbox: %s\r\n", opt_mbox);
 }
 
 static const char *hdr(const char *msg, const char *key, char *out, size_t sz)
@@ -574,12 +576,38 @@ static void on_slic(int type, unsigned char d)
 	}
 }
 
+/* Message waiting lamp (FSK VMWI). Sent only while the line is idle and
+   the handset is down; a change during a call waits for the next idle. */
+static int mwi_want = -1, mwi_sent = -1;
+static void mwi_apply(void)
+{
+	if (mwi_want < 0 || mwi_want == mwi_sent || st != IDLE || offhook) return;
+	if (slic_set_cid(mwi_want ? 3 : 4, "", "") != 0) {
+		logm(LOG_WARNING, "message lamp %s failed", mwi_want ? "on" : "off");
+		mwi_sent = mwi_want;          /* do not retry in a loop */
+		return;
+	}
+	mwi_sent = mwi_want;
+	logm(LOG_INFO, "message lamp %s", mwi_want ? "on" : "off");
+}
+
 static void on_ami_msg(char *m)
 {
 	char ev[64], v[200], v2[200];
 	if (!hdr(m, "Event", ev, sizeof(ev))) {
+		if (hdr(m, "ActionID", v, sizeof(v)) && !strcmp(v, "mwi") && hdr(m, "NewMessages", v2, sizeof(v2))) {
+			mwi_want = atoi(v2) > 0;
+			mwi_apply();
+			return;
+		}
 		if (hdr(m, "Response", v, sizeof(v)) && strcmp(v, "Success") && hdr(m, "Message", v2, sizeof(v2)))
 			logm(LOG_WARNING, "AMI: %s %s", v, v2);
+		return;
+	}
+	if (!strcmp(ev, "MessageWaiting") && opt_mbox && hdr(m, "Mailbox", v, sizeof(v)) && !strcmp(v, opt_mbox)) {
+		if (hdr(m, "New", v2, sizeof(v2))) mwi_want = atoi(v2) > 0;
+		else if (hdr(m, "Waiting", v2, sizeof(v2))) mwi_want = !strcmp(v2, "1") || !strcasecmp(v2, "yes");
+		mwi_apply();
 		return;
 	}
 	if (!strcmp(ev, "UserEvent") && hdr(m, "UserEvent", v, sizeof(v)) && !strcmp(v, "FxsRing")) {
@@ -679,7 +707,7 @@ int main(int argc, char **argv)
 	int c, one = 1;
 	struct sockaddr_in a = { .sin_family = AF_INET };
 
-	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:d")) != -1) {
+	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:d")) != -1) {
 		switch (c) {
 		case 'e': opt_ext = optarg; break;
 		case 'u': opt_ami_user = optarg; break;
@@ -688,9 +716,10 @@ int main(int argc, char **argv)
 		case 't': opt_digit_timeout = atoi(optarg); break;
 		case 'l': opt_lib = optarg; break;
 		case 'C': opt_cid = atoi(optarg); break;
+		case 'm': opt_mbox = optarg; break;
 		case 'd': opt_debug = 1; break;
 		default:
-			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-d]\n"
+			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox] [-d]\n"
 				"AMI secret is read from $SIPGW_FXS_SECRET\n");
 			return 2;
 		}
@@ -755,6 +784,7 @@ int main(int argc, char **argv)
 			else { tone(TONE_BUSY); set_state(BUSY); }
 		}
 		if (st == RINGING && t >= ring_deadline) go_idle_or_busy();
+		mwi_apply();
 	}
 	call_end();
 	tone(0);

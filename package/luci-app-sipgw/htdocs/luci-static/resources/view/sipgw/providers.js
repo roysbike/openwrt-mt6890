@@ -156,6 +156,22 @@ return view.extend({
 			return common.status().then(function(st) { lastStatus = st; paintStates(); });
 		}, 5);
 
-		return m.render();
+		var simBox = E('div');
+		var paintSim = function(st) {
+			var si = common.simInfo(st);
+			simBox.replaceChildren(si ? E('div', { 'class': 'cbi-section', 'style': 'opacity:.8' }, [
+				E('h3', [ _('SIM card (5G modem)') ]),
+				E('div', { 'class': 'cbi-section-descr' }, [
+					_('Read from the modem, not editable here. The SIP gateway does not use the SIM for calls yet.') ]),
+				common.table([ _('Provider'), _('State'), _('Number'), _('Network') ], [[
+					E('strong', [ si.name ]), common.badge(si.state[0], si.state[1]), si.number || '-',
+					[ si.network, si.act ].filter(function(x) { return x; }).join(' · ') || '-'
+				]])
+			]) : '');
+		};
+		paintSim(data[1]);
+		poll.add(function() { return common.status().then(paintSim); }, 30);
+
+		return m.render().then(function(node) { return E([], [ node, simBox ]); });
 	}
 });

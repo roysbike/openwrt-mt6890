@@ -77,6 +77,22 @@ function phones() {
 	return out;
 }
 
+/* SIM card of the 5G modem, shown next to the SIP providers (read-only) */
+var NETWORKS = { '42402': 'e&', '42403': 'du' };
+function simInfo(st) {
+	var s = st && st.sim;
+	if (!s || (!s.number && !s.operator)) return null;
+	var net = NETWORKS[s.plmn];
+	return {
+		name: s.operator || net || s.plmn || _('SIM card'),
+		network: net && net != s.operator ? _('%s network').format(net) : '',
+		number: s.number ? (s.number.charAt(0) == '+' ? s.number : '+' + s.number) : '',
+		act: s.act || '',
+		voice: !!s.voice,
+		state: s.voice ? [ _('voice ready'), 'ok' ] : [ _('data only, no voice'), 'off' ]
+	};
+}
+
 function regState(st, id) {
 	var r = ((st && st.registrations) || []).filter(function(x) { return x.name == id; })[0];
 	var t = uci.get('sipgw', id) || {};
@@ -250,6 +266,7 @@ return baseclass.extend({
 	trunkLabel: trunkLabel,
 	phones: phones,
 	regState: regState,
+	simInfo: simInfo,
 	phoneState: phoneState,
 	routeNumbers: routeNumbers,
 	simulate: simulate,

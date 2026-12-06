@@ -13,6 +13,7 @@ LUCI_DEPENDS:=+rpcd +ca-bundle +openssl-util \
 	+asterisk-codec-alaw +asterisk-codec-ulaw +asterisk-codec-g722 \
 	+asterisk-codec-opus +asterisk-codec-gsm +asterisk-bridge-simple \
 	+asterisk-res-timing-pthread +asterisk-app-stack \
+	+asterisk-app-voicemail +asterisk-sounds +asterisk-res-convert \
 	+asterisk-cdr +asterisk-cdr-csv
 LUCI_PKGARCH:=all
 
@@ -22,6 +23,7 @@ PKG_MAINTAINER:=roysbike <https://github.com/roysbike/openwrt-mt6890>
 define Package/luci-app-sipgw/conffiles
 /etc/config/sipgw
 /etc/asterisk/keys/
+/srv/sipgw-voicemail/
 endef
 
 # out-of-feed package: include luci.mk by its feed path (see luci-app-mt6890)

@@ -3,12 +3,31 @@
     "description": "Grant access to the telephony (Asterisk) settings, status and call history",
     "read": {
       "ubus": {
-        "luci.sipgw": [ "status", "history" ]
+        "luci.sipgw": [
+          "status",
+          "history",
+          "vm_list"
+        ]
       },
-      "uci": [ "sipgw" ]
+      "uci": [
+        "sipgw"
+      ],
+      "file": {
+        "/tmp/sipgw-vm/*": [
+          "read"
+        ]
+      }
     },
     "write": {
-      "uci": [ "sipgw" ]
+      "uci": [
+        "sipgw"
+      ],
+      "ubus": {
+        "luci.sipgw": [
+          "vm_play",
+          "vm_delete"
+        ]
+      }
     }
   }
 }

@@ -9,7 +9,11 @@
 #                               "fxs":{installed,running}}
 #   luci.sipgw call history -> {"lines":[str]} last 100 CDR rows (raw CSV,
 #                               parsed by the LuCI view; usegmtime=yes)
-# Read-only: only "asterisk -rx" show commands. POSIX sh / busybox ash.
+#   luci.sipgw call vm_list   -> {"enabled":bool,"messages":[{folder,msg,callerid,time,duration}]}
+#   luci.sipgw call vm_play   {folder,msg} -> {"path":"/tmp/sipgw-vm/<x>.wav"} (marks INBOX heard)
+#   luci.sipgw call vm_delete {folder,msg} -> {"ok":bool}
+# Status is read-only ("asterisk -rx" show commands); the vm_* methods only
+# touch validated message files of the shared box. POSIX sh / busybox ash.
 
 . /usr/share/libubox/jshn.sh
 
@@ -22,6 +26,7 @@ status() {
 	if ! pidof asterisk >/dev/null; then
 		json_add_boolean running 0
 		fxs_status
+		sim_status
 		json_dump
 		return
 	fi
@@ -82,6 +87,7 @@ status() {
 	n="$(ax 'core show channels count' | awk '/active call/ {print $1; exit}')"
 	json_add_int calls "${n:-0}"
 	fxs_status
+	sim_status
 	json_dump
 }
 
@@ -96,6 +102,44 @@ fxs_status() {
 	json_close_object
 }
 
+# --- SIM card of the 5G modem (read-only, shown as a provider) ---------------
+# AT is slow, so a background job refreshes /tmp/sipgw-sim every 5 minutes
+# and status returns the cached values. The long operator name is read with
+# "COPS=3,0" and the numeric format restored in the same command line
+# (luci.mt6890 parses the numeric PLMN).
+SIMC=/tmp/sipgw-sim
+sim_refresh() {
+	local at num op plmn act ims
+	command -v mipc_wan_cli >/dev/null || return
+	at() { timeout 10 mipc_wan_cli --at_cmd_old "$1" 2>/dev/null | sed -n 's/^AT response://p' | tr -d '\r'; }
+	num="$(at 'AT+CNUM' | sed -n 's/^+CNUM: *"[^"]*","\([+0-9]*\)".*/\1/p' | head -n1)"
+	op="$(at 'AT+COPS=3,0;+COPS?;+COPS=3,2' | sed -n 's/^+COPS: *[0-9]*,[0-9]*,"\([^"]*\)",*\([0-9]*\).*/\1|\2/p' | head -n1)"
+	plmn="$(at 'AT+COPS?' | sed -n 's/^+COPS: *[0-9]*,2,"\([0-9]*\)".*/\1/p' | head -n1)"
+	ims="$(at 'AT+CIREG?' | sed -n 's/^+CIREG: *[0-9]*,\([0-9]\).*/\1/p' | head -n1)"
+	case "${op#*|}" in 7) act=LTE ;; 11) act=5G-NSA ;; 13) act=5G-SA ;; *) act="" ;; esac
+	printf 'number=%s\noperator=%s\nplmn=%s\nact=%s\nims=%s\n' \
+		"$num" "$(printf '%s' "${op%|*}" | tr -cd 'A-Za-z0-9 .&()-' | cut -c1-32)" "$plmn" "$act" "${ims:-0}" > "$SIMC.tmp" &&
+		mv "$SIMC.tmp" "$SIMC"
+}
+
+sim_status() {
+	local k v
+	if [ ! -f "$SIMC" ] || [ $(( $(date +%s) - $(date -r "$SIMC" +%s) )) -gt 300 ]; then
+		if mkdir /tmp/sipgw-sim.lock 2>/dev/null; then
+			( sim_refresh; rmdir /tmp/sipgw-sim.lock ) >/dev/null 2>&1 </dev/null &
+		fi
+	fi
+	[ -f "$SIMC" ] || return
+	json_add_object sim
+	while IFS='=' read -r k v; do
+		case "$k" in
+		number|operator|plmn|act) json_add_string "$k" "$v" ;;
+		ims) json_add_boolean voice "$([ "$v" = 1 ] && echo 1 || echo 0)" ;;
+		esac
+	done < "$SIMC"
+	json_close_object
+}
+
 history() {
 	local f=/var/log/asterisk/cdr-csv/Master.csv
 	json_init
@@ -106,12 +150,97 @@ history() {
 	json_dump
 }
 
+# --- voicemail (box 1@sipgw, spool on flash) ---------------------------------
+VMB=/srv/sipgw-voicemail/sipgw/1
+
+vm_arg() { # stdin JSON -> FOLDER MSG, validated
+	local in
+	in="$(cat)"
+	json_load "$in" 2>/dev/null || return 1
+	json_get_var FOLDER folder
+	json_get_var MSG msg
+	case "$FOLDER" in INBOX|Old) ;; *) return 1 ;; esac
+	case "$MSG" in msg[0-9][0-9][0-9][0-9]) ;; *) return 1 ;; esac
+	[ -f "$VMB/$FOLDER/$MSG.txt" ]
+}
+
+vm_reseq() { # <folder>: renumber msgNNNN.* to 0000.. without gaps
+	local d="$VMB/$1" i=0 f n
+	for f in $(ls "$d" 2>/dev/null | grep -E '^msg[0-9]{4}\.txt$' | sort); do
+		n="$(printf 'msg%04d' "$i")"
+		[ "${f%.txt}" != "$n" ] && for x in "$d/${f%.txt}".*; do mv "$x" "$d/$n.${x##*.}"; done
+		i=$((i + 1))
+	done
+}
+
+vm_list() {
+	local en f d k v cid t dur
+	json_init
+	en="$(uci -q get sipgw.voicemail.enabled)"
+	json_add_boolean enabled "$([ "$en" = 1 ] && echo 1 || echo 0)"
+	json_add_array messages
+	for d in INBOX Old; do
+		for f in $(ls "$VMB/$d" 2>/dev/null | grep -E '^msg[0-9]{4}\.txt$' | sort); do
+			cid="" t=0 dur=0
+			while IFS='=' read -r k v; do
+				case "$k" in callerid) cid="$v" ;; origtime) t="$v" ;; duration) dur="$v" ;; esac
+			done < "$VMB/$d/$f"
+			json_add_object
+			json_add_string folder "$d"
+			json_add_string msg "${f%.txt}"
+			json_add_string callerid "$cid"
+			json_add_int time "${t:-0}"
+			json_add_int duration "${dur:-0}"
+			json_close_object
+		done
+	done
+	json_close_array
+	json_dump
+}
+
+vm_play() {
+	local out n ok=1
+	vm_arg || ok=0
+	json_init
+	if [ "$ok" = 0 ]; then json_add_string error "bad message"; json_dump; return; fi
+	mkdir -p /tmp/sipgw-vm && chown asterisk:asterisk /tmp/sipgw-vm 2>/dev/null
+	rm -f /tmp/sipgw-vm/*.wav
+	out="/tmp/sipgw-vm/$(date +%s)-$$.wav"
+	ax "file convert $VMB/$FOLDER/$MSG.gsm $out" >/dev/null
+	if [ ! -s "$out" ]; then json_add_string error "convert failed"; json_dump; return; fi
+	chmod 644 "$out"
+	if [ "$FOLDER" = INBOX ]; then
+		# heard: move to Old as the next message, like listening on a phone
+		mkdir -p "$VMB/Old"
+		n="$(printf 'msg%04d' "$(ls "$VMB/Old" 2>/dev/null | grep -cE '^msg[0-9]{4}\.txt$')")"
+		for x in "$VMB/INBOX/$MSG".*; do mv "$x" "$VMB/Old/$n.${x##*.}"; done
+		chown -R asterisk:asterisk "$VMB/Old"
+		vm_reseq INBOX
+	fi
+	json_add_string path "$out"
+	json_dump
+}
+
+vm_delete() {
+	local ok=1
+	vm_arg || ok=0
+	json_init
+	if [ "$ok" = 0 ]; then json_add_boolean ok 0; json_dump; return; fi
+	rm -f "$VMB/$FOLDER/$MSG".*
+	vm_reseq "$FOLDER"
+	json_add_boolean ok 1
+	json_dump
+}
+
 case "$1" in
-list) echo '{"status":{},"history":{}}' ;;
+list) echo '{"status":{},"history":{},"vm_list":{},"vm_play":{"folder":"str","msg":"str"},"vm_delete":{"folder":"str","msg":"str"}}' ;;
 call)
 	case "$2" in
 	status) status ;;
 	history) : > "$T"; history ;;
+	vm_list) vm_list ;;
+	vm_play) vm_play ;;
+	vm_delete) vm_delete ;;
 	*) echo '{"error":"unknown method"}' ;;
 	esac
 	;;

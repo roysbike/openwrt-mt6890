@@ -12,6 +12,9 @@ var TOPO_CSS = [
 	'.tg-col{display:flex;flex-direction:column;gap:10px;z-index:1}',
 	'.tg-n{display:flex;gap:10px;align-items:center;background:var(--u-surface,#fff);border:1px solid var(--u-line,#dde3ec);border-radius:10px;padding:9px 12px;min-height:44px;box-shadow:0 1px 2px rgba(0,0,0,.04)}',
 	'.tg-n.off{opacity:.62}',
+	'.tg-n.ro{background:var(--u-surface-2,#f3f5f8);border-style:dashed;opacity:.72}',
+	'.tg-n.ro .tg-i{background:transparent;color:var(--u-text-3,#6b7686);border:1px dashed var(--u-line,#c9d1dc)}',
+	'.tg path.ro{stroke:#b8c0cc;stroke-dasharray:2 5}',
 	'.tg-n b{display:block;font-size:14px;color:var(--u-text,#1f2937)}.tg-n small{display:block;font-size:12px;color:var(--u-text-3,#6b7686);line-height:16px}',
 	'.tg-i{flex:none;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:var(--u-accent-soft,#e8f0fe);color:#1d6fd1}',
 	'.tg-i svg{position:static;width:20px;height:20px}',
@@ -32,7 +35,8 @@ var ICON = {
 	phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2',
 	analog: 'M4 9c3-4 13-4 16 0l-2.5 2.5-3-1.5V8H9.5v2l-3 1.5zM6 13h12l1 7H5z M12 15.5v2',
 	pbx: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
-	cloud: 'M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z'
+	cloud: 'M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
+	sim: 'M8 3h6l4 4v13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 11h5v6h-5zM12.5 11v6M10 14h5'
 };
 
 function icon(name) {
@@ -112,6 +116,20 @@ return view.extend({
 			links.push({ a: n, side: 'r', cls: endpointBusy(st, 'trunk-' + id) ? 'live' : (r[1] == 'ok' ? 'ok' : (r[1] == 'off' ? 'off' : 'err')) });
 		});
 
+		var si = common.simInfo(st);
+		if (si) {
+			var sn = E('div', { 'class': 'tg-n ro', 'title': _('Read from the 5G modem') }, [
+				icon('sim'),
+				E('div', [
+					E('b', [ si.name, E('i', { 'class': 'tg-d ' + (si.voice ? 'ok' : '') }) ]),
+					E('small', [ [ si.number, si.network, si.act ].filter(function(x) { return x; }).join(' · ') ]),
+					E('div', { 'class': 'tg-r' }, [ E('span', [ si.voice ? _('voice') : _('data only, no voice') ]), E('span', [ _('5G modem') ]) ])
+				])
+			]);
+			right.push(sn);
+			links.push({ a: sn, side: 'r', cls: 'ro' });
+		}
+
 		var center = E('div', { 'class': 'tg-n' }, [
 			icon('pbx'),
 			E('div', [
@@ -179,6 +197,13 @@ return view.extend({
 			var s = common.regState(st, t['.name']);
 			return [ E('strong', [ t.label || t['.name'] ]), common.badge(s[0], s[1]), t.username || '-', t.host || '-' ];
 		});
+		var si = common.simInfo(st);
+		if (si) rows.push([
+			E('span', { 'style': 'opacity:.7' }, [ E('strong', [ si.name ]), ' · ', _('SIM, 5G modem') ]),
+			common.badge(si.state[0], si.state[1]),
+			E('span', { 'style': 'opacity:.7' }, [ si.number || '-' ]),
+			E('span', { 'style': 'opacity:.7' }, [ _('read-only') ])
+		]);
 		return common.table([ _('Provider'), _('State'), _('Login'), _('Server') ], rows,
 			_('No providers yet: add one on the Providers tab.'));
 	},
