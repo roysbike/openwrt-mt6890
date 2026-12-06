@@ -276,3 +276,21 @@ UniWRT's dark mode and still look the same under CPE.
   theme's. Left as is: Mount Points (hidden without `block-mount`, needed
   later for Type-C storage), OpenVPN sub-pages that need an instance in
   the URL, internal dispatcher endpoints.
+
+## 17. FXS port bring-up (handset on the router)
+
+- SDK: OpenWrt 24.10.8 `mediatek/filogic` (aarch64, gcc 13.3, musl) unpacked next to the repo
+  (`../sdk`), used to cross-compile tools for the router.
+- Stock voice daemons (`speech_daemon`, `libmodem-afe-ctrl-server-bin`, `audio-ctrl-service`) run
+  from RAM with the stock libs under a private `LD_LIBRARY_PATH`. `sample_slic` (stock test tool)
+  initialises the line only as **type 3 = DXS101**; type 2 (Si321x) fails (`Si3218x: failed to detect`).
+- Verified with a handset: ring, off-hook/on-hook events, dial tone, DTMF digits.
+- Audio: the SLIC sits on **ETDM**. Stock call path is hostless modem <-> ETDM
+  (`ETDM_PB_CH1 PCM_2_CAP_CH1`, `PCM_2_PB_CH1 ETDM_CAP_CH1`). AP path that works:
+  playback `hw:0,0` (DL1) with `ETDM_PB_CH1 DL1_CH1` on -> heard in the handset; capture
+  `hw:0,5` (UL1, 2 ch, 16 kHz) with `UL1_CH1 ETDM_CAP_CH1` on -> mic samples (left channel).
+- **Kernel crashes (each one reboots the router):** reading `/proc/asound/card0/pcm*/sub*/status`
+  (`mtk_afe_pcm_pointer`), and ALSA silence filling of the SRAM DMA buffer (`fill_silence ->
+  __memset` alignment fault; alsa-lib `aplay` triggers it at drain). Use `package/sipgw-fxs/src/pcmtest.c`
+  (raw ioctls, `silence_size = 0`, stop with DROP) instead of alsa-lib tools.
+- Next: `sipgw-fxs` daemon - libqlslic for the line, raw-ioctl PCM, Asterisk AudioSocket for the call.
