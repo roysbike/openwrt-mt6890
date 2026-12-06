@@ -21,6 +21,10 @@ start_service() {
 	config_get secret fxs secret
 	config_get port fxs port 9310
 	config_get tmo fxs digit_timeout 4
+	# caller ID on the phone: mdmf (number, name, date/time), sdmf, dtmf, off
+	local cid
+	config_get cid fxs caller_id mdmf
+	case "$cid" in dtmf) cid=0 ;; sdmf) cid=1 ;; off) cid=-1 ;; *) cid=2 ;; esac
 
 	mkdir -p /tmp/ap_speech; touch /tmp/ap_speech/speech.config
 	[ -e /etc/audio ] || ln -s "$V/etc/audio" /etc/audio
@@ -48,8 +52,8 @@ start_service() {
 	procd_open_instance bridge
 	# the SLIC library blocks in ql_slic_init() until audio-ctrl-service has
 	# made its FIFOs, so wait for them (procd starts instances together)
-	procd_set_param command /bin/sh -c 'i=0; while [ ! -p /tmp/audio_ctrl_service/speech_flow_upper_rcv ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sleep 2; exec /usr/sbin/sipgw-fxs "$@"' sipgw-fxs -e "$ext" -p "$port" -t "$tmo"
-	procd_set_param env LD_LIBRARY_PATH="$V/lib" SIPGW_FXS_SECRET="$secret"
+	procd_set_param command /bin/sh -c 'i=0; while [ ! -p /tmp/audio_ctrl_service/speech_flow_upper_rcv ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sleep 2; exec /usr/sbin/sipgw-fxs "$@"' sipgw-fxs -e "$ext" -p "$port" -t "$tmo" -C "$cid"
+	procd_set_param env LD_LIBRARY_PATH="$V/lib" SIPGW_FXS_SECRET="$secret" TZ="$(cat /etc/TZ 2>/dev/null)"
 	procd_set_param respawn 3600 5 0
 	procd_set_param term_timeout 2
 	procd_close_instance

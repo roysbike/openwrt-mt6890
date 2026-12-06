@@ -183,7 +183,7 @@ ring_target() { # list of extensions -> PJSIP/100&PJSIP/101 (only known phones)
 }
 
 add_trunk() {
-	local s="$1" en host port transport user secret fdom srtp proxy codecs ring
+	local s="$1" en host port transport user secret fdom srtp proxy codecs ring label
 	config_get_bool en "$s" enabled 0
 	[ "$en" = 1 ] || return
 	config_get host "$s" host
@@ -196,6 +196,7 @@ add_trunk() {
 	config_get proxy "$s" outbound_proxy
 	config_get codecs "$s" codec "alaw ulaw"
 	config_get ring "$s" ring
+	config_get label "$s" label
 	if ! is_id "$s"; then log "trunk '$s': bad name - skipped"; return; fi
 	if ! is_host "$host" || ! is_port "$port"; then log "trunk $s: bad host/port - skipped"; return; fi
 	if ! is_user "$user" || [ -z "$secret" ]; then log "trunk $s: username/password missing - skipped"; return; fi
@@ -278,6 +279,7 @@ exten => _[+0-9a-zA-Z].,1,Goto(sipgw-ring-$s,s,1)
 
 [sipgw-ring-$s]
 exten => s,1,NoOp(inbound via $s from \${CALLERID(all)})
+ same => n,Set(__SIPGW_VIA=$(printf '%s' "${label:-$s}" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-15))
 EOF
 	if [ -n "$tgt" ]; then
 		echo " same => n,Dial($tgt,60)" >> "$X"
@@ -394,7 +396,7 @@ config_foreach add_route route
 		echo "[sipgw-fxs-in]"
 		echo "; ring the analog phone: sipgw-fxs rings on the event and redirects"
 		echo "; this channel to 'answer' when the handset is lifted"
-		echo "exten => s,1,UserEvent(FxsRing,Chan: \${CHANNEL},Num: \${CALLERID(num)},CName: \${CALLERID(name)})"
+		echo "exten => s,1,UserEvent(FxsRing,Chan: \${CHANNEL},Num: \${CALLERID(num)},CName: \${CALLERID(name)},Via: \${SIPGW_VIA})"
 		echo " same => n,Ringing()"
 		echo " same => n,Wait(120)"
 		echo " same => n,Hangup()"

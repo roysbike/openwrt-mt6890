@@ -50,7 +50,7 @@ static int opt_port = 9310;
 static int opt_country = 234;        /* MCC: UK tones/cadence (no UAE profile) */
 static int opt_digit_timeout = 4;    /* s */
 static int opt_debug;
-static int opt_cid = -1;           /* caller ID type for ql_slic_set_cid, -1 = off */
+static int opt_cid = 2;            /* caller ID for ql_slic_set_cid: 0 DTMF, 1 FSK SDMF, 2 FSK MDMF (number, name, date/time), -1 off */
 static const char *opt_lib = "libqlslic.so";
 
 static void logm(int prio, const char *fmt, ...)
@@ -439,6 +439,31 @@ static char uuid[37];
 static char orig_id[32];
 static int listen_fd = -1;
 
+/* Caller ID for the analog phone. The library sends it between the first and
+   second ring; MDMF also carries the router's date and time, which most
+   DECT/analog phones (Gigaset included) use to set their clock.
+   Number: digits, '+', '*', '#' only. Name (max 15 chars, plain ASCII): the
+   caller's name when the provider sends one, else the provider label. */
+static void caller_id(const char *num, const char *name, const char *via)
+{
+	char n[24], nm[16];
+	const char *src;
+	int i, j;
+
+	for (i = j = 0; num[i] && j < (int)sizeof(n) - 1; i++)
+		if ((num[i] >= '0' && num[i] <= '9') || strchr("+*#", num[i])) n[j++] = num[i];
+	n[j] = 0;
+	src = (name[0] && strcmp(name, num) && strcasecmp(name, "unknown")) ? name : via;
+	for (i = j = 0; src[i] && j < (int)sizeof(nm) - 1; i++)
+		if (src[i] >= 0x20 && src[i] < 0x7f) nm[j++] = src[i];
+	nm[j] = 0;
+	if (!n[0] && !nm[0]) return;
+	if (slic_set_cid(opt_cid, n[0] ? n : "P", nm) != 0)
+		logm(LOG_WARNING, "caller ID failed");
+	else
+		logm(LOG_INFO, "caller ID: %s / %s", n, nm);
+}
+
 static void set_state(enum st n)
 {
 	FILE *f;
@@ -558,10 +583,11 @@ static void on_ami_msg(char *m)
 		return;
 	}
 	if (!strcmp(ev, "UserEvent") && hdr(m, "UserEvent", v, sizeof(v)) && !strcmp(v, "FxsRing")) {
-		char chan[160] = "", num[64] = "", name[64] = "";
+		char chan[160] = "", num[64] = "", name[64] = "", via[64] = "";
 		hdr(m, "Chan", chan, sizeof(chan));
 		hdr(m, "Num", num, sizeof(num));
 		hdr(m, "CName", name, sizeof(name));
+		hdr(m, "Via", via, sizeof(via));
 		if (st != IDLE || offhook || !chan[0]) {
 			logm(LOG_INFO, "incoming while busy (%s)", stname[st]);
 			ami_cmd("Action: Hangup\r\nChannel: %s\r\nCause: 17\r\n", chan);
@@ -569,7 +595,7 @@ static void on_ami_msg(char *m)
 		}
 		snprintf(in_chan, sizeof(in_chan), "%s", chan);
 		logm(LOG_INFO, "incoming call from %s %s", num, name);
-		if (num[0] && opt_cid >= 0) slic_set_cid(opt_cid, num, name[0] ? name : num);
+		if (opt_cid >= 0) caller_id(num, name, via);
 		ring(1);
 		ring_deadline = now_ms() + 125000;
 		set_state(RINGING);

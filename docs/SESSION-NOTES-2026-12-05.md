@@ -315,3 +315,11 @@ UniWRT's dark mode and still look the same under CPE.
   and only a reboot recovers it. At boot `speech_daemon` fails until the modem is up; the bridge gives
   up `ql_slic_init()` after 40 s and procd restarts it.
 - Verified: 301 -> 310 (ring, answer, two-way audio), 310 -> 301, dial tone, ringback, busy.
+
+### 17.2 Caller ID on the analog phone
+
+- `ql_slic_set_cid(type, number, name)` before ringing: 0 DTMF, 1 FSK SDMF, 2 FSK MDMF, 3/4 VMWI on/off.
+  The library sends it after the first ring; MDMF carries the router's date/time (Gigaset sets its clock).
+- uci `sipgw.fxs.caller_id` = mdmf (default) | sdmf | dtmf | off. Name: caller name from the provider,
+  else the provider label (`SIPGW_VIA`, set in `sipgw-ring-<trunk>`), max 15 ASCII chars.
+- Verified on a Gigaset DECT base: number and clock shown for 301 -> 310.
