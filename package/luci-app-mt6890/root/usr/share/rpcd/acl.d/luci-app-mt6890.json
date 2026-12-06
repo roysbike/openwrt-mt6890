@@ -1,272 +1,245 @@
 {
-	"luci-app-mt6890": {
-		"description": "Grant access to the MT6890 cellular status RPC",
-		"read": {
-			"ubus": {
-				"luci.mt6890": [
-					"status"
-				]
-			}
-		}
-	},
-	"luci-app-mt6890-ethwan": {
-		"description": "Grant access to the Ethernet WAN settings",
-		"read": {
-			"ubus": {
-				"network.interface": [
-					"dump"
-				],
-				"luci.mt6890": [
-					"ports"
-				]
-			},
-			"uci": [
-				"ethwan",
-				"network"
-			]
-		},
-		"write": {
-			"uci": [
-				"ethwan",
-				"network"
-			]
-		}
-	},
-	"luci-app-mt6890-sms": {
-		"description": "Read and send SMS",
-		"read": {
-			"ubus": {
-				"luci.sms": [
-					"info",
-					"list",
-					"sent"
-				]
-			}
-		},
-		"write": {
-			"ubus": {
-				"luci.sms": [
-					"delete",
-					"send",
-					"clear_sent"
-				]
-			}
-		}
-	},
-	"luci-app-mt6890-home": {
-		"description": "Home page: status of internet, Wi-Fi, mobile network, telephony and devices",
-		"read": {
-			"ubus": {
-				"luci.mt6890": [
-					"status",
-					"clients"
-				],
-				"luci-rpc": [
-					"getDHCPLeases",
-					"getNetworkDevices"
-				],
-				"network.interface": [
-					"dump"
-				],
-				"network.wireless": [
-					"status"
-				],
-				"system": [
-					"info",
-					"board"
-				],
-				"luci.sipgw": [
-					"status"
-				]
-			},
-			"uci": [
-				"ethwan",
-				"sipgw",
-				"wireless"
-			]
-		}
-	},
-	"luci-app-mt6890-qos": {
-		"description": "Grant access to traffic classes (SQM)",
-		"read": {
-			"ubus": {
-				"luci.mt6890": [
-					"dpi",
-					"qos"
-				],
-				"luci-rpc": [
-					"getHostHints"
-				]
-			},
-			"uci": [
-				"mt6890-qos",
-				"sqm"
-			]
-		},
-		"write": {
-			"uci": [
-				"mt6890-qos",
-				"sqm"
-			]
-		}
-	},
-	"luci-app-mt6890-traffic": {
-		"description": "Grant access to traffic insights",
-		"read": {
-			"ubus": {
-				"luci.mt6890": [
-					"dpi"
-				],
-				"luci-rpc": [
-					"getHostHints"
-				]
-			}
-		}
-	},
-	"luci-app-mt6890-lan": {
-		"description": "Grant access to the home network page (devices, fixed addresses, blocking)",
-		"read": {
-			"ubus": {
-				"luci.mt6890": [
-					"clients"
-				],
-				"luci-rpc": [
-					"getDHCPLeases",
-					"getHostHints"
-				],
-				"iwinfo": [
-					"devices",
-					"info",
-					"assoclist"
-				]
-			},
-			"uci": [
-				"network",
-				"dhcp",
-				"firewall"
-			]
-		},
-		"write": {
-			"uci": [
-				"network",
-				"dhcp",
-				"firewall"
-			]
-		}
-	},
-	"luci-app-mt6890-internet": {
-		"description": "Grant access to the Internet overview (5G, cable, DNS provider)",
-		"read": {
-			"ubus": {
-				"luci.mt6890": [
-					"status",
-					"ports"
-				],
-				"network.interface": [
-					"dump"
-				]
-			},
-			"uci": [
-				"ethwan",
-				"https-dns-proxy"
-			]
-		},
-		"write": {
-			"uci": [
-				"https-dns-proxy"
-			]
-		}
-	},
-	"luci-app-mt6890-wifi": {
-		"description": "Grant access to the simple Wi-Fi page",
-		"read": {
-			"ubus": {
-				"iwinfo": [
-					"info",
-					"assoclist"
-				]
-			},
-			"uci": [
-				"wireless"
-			]
-		},
-		"write": {
-			"uci": [
-				"wireless"
-			]
-		}
-	},
-	"luci-app-mt6890-portfw": {
-		"description": "Grant access to the simple port forwarding page",
-		"read": {
-			"ubus": {
-				"luci-rpc": [
-					"getDHCPLeases"
-				],
-				"network.interface": [
-					"dump"
-				]
-			},
-			"uci": [
-				"firewall",
-				"dhcp"
-			]
-		},
-		"write": {
-			"uci": [
-				"firewall"
-			]
-		}
-	},
-	"luci-app-mt6890-telegram": {
-		"description": "Grant access to Telegram notifications",
-		"read": {
-			"ubus": {
-				"luci.telegram": [
-					"chats"
-				]
-			},
-			"uci": [
-				"mt6890-telegram"
-			]
-		},
-		"write": {
-			"ubus": {
-				"luci.telegram": [
-					"test",
-					"run"
-				]
-			},
-			"uci": [
-				"mt6890-telegram"
-			]
-		}
-	},
-	"luci-app-mt6890-homekit": {
-		"description": "Grant access to the HomeKit bridge page",
-		"read": {
-			"ubus": {
-				"luci.homekit": [
-					"status"
-				],
-				"luci-rpc": [
-					"getDHCPLeases"
-				]
-			},
-			"uci": [
-				"mt6890-homekit",
-				"dhcp"
-			]
-		},
-		"write": {
-			"ubus": {
-				"luci.homekit": [
-					"unpair"
-				]
-			},
-			"uci": [
-				"mt6890-homekit"
-			]
-		}
-	}
+  "luci-app-mt6890": {
+    "description": "Grant access to the MT6890 cellular status RPC",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "status"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-ethwan": {
+    "description": "Grant access to the Ethernet WAN settings",
+    "read": {
+      "ubus": {
+        "network.interface": [
+          "dump"
+        ],
+        "luci.mt6890": [
+          "ports"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "network"
+      ]
+    },
+    "write": {
+      "uci": [
+        "ethwan",
+        "network"
+      ]
+    }
+  },
+  "luci-app-mt6890-sms": {
+    "description": "Read and send SMS",
+    "read": {
+      "ubus": {
+        "luci.sms": [
+          "info",
+          "list",
+          "sent"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.sms": [
+          "delete",
+          "send",
+          "clear_sent"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-home": {
+    "description": "Home page: status of internet, Wi-Fi, mobile network, telephony and devices",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "status",
+          "clients"
+        ],
+        "luci-rpc": [
+          "getDHCPLeases",
+          "getNetworkDevices"
+        ],
+        "network.interface": [
+          "dump"
+        ],
+        "network.wireless": [
+          "status"
+        ],
+        "system": [
+          "info",
+          "board"
+        ],
+        "luci.sipgw": [
+          "status"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "sipgw",
+        "wireless"
+      ]
+    }
+  },
+  "luci-app-mt6890-qos": {
+    "description": "Grant access to traffic classes (SQM)",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "dpi",
+          "qos"
+        ],
+        "luci-rpc": [
+          "getHostHints"
+        ]
+      },
+      "uci": [
+        "mt6890-qos",
+        "sqm"
+      ]
+    },
+    "write": {
+      "uci": [
+        "mt6890-qos",
+        "sqm"
+      ]
+    }
+  },
+  "luci-app-mt6890-traffic": {
+    "description": "Grant access to traffic insights",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "dpi"
+        ],
+        "luci-rpc": [
+          "getHostHints"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-lan": {
+    "description": "Grant access to the home network page (devices, fixed addresses, blocking)",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "clients"
+        ],
+        "luci-rpc": [
+          "getDHCPLeases",
+          "getHostHints"
+        ],
+        "iwinfo": [
+          "devices",
+          "info",
+          "assoclist"
+        ]
+      },
+      "uci": [
+        "network",
+        "dhcp",
+        "firewall"
+      ]
+    },
+    "write": {
+      "uci": [
+        "network",
+        "dhcp",
+        "firewall"
+      ]
+    }
+  },
+  "luci-app-mt6890-internet": {
+    "description": "Grant access to the Internet overview (5G, cable, DNS provider)",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "status",
+          "ports"
+        ],
+        "network.interface": [
+          "dump"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "https-dns-proxy"
+      ]
+    },
+    "write": {
+      "uci": [
+        "https-dns-proxy"
+      ]
+    }
+  },
+  "luci-app-mt6890-wifi": {
+    "description": "Grant access to the simple Wi-Fi page",
+    "read": {
+      "ubus": {
+        "iwinfo": [
+          "info",
+          "assoclist"
+        ]
+      },
+      "uci": [
+        "wireless"
+      ]
+    },
+    "write": {
+      "uci": [
+        "wireless"
+      ]
+    }
+  },
+  "luci-app-mt6890-portfw": {
+    "description": "Grant access to the simple port forwarding page",
+    "read": {
+      "ubus": {
+        "luci-rpc": [
+          "getDHCPLeases"
+        ],
+        "network.interface": [
+          "dump"
+        ]
+      },
+      "uci": [
+        "firewall",
+        "dhcp"
+      ]
+    },
+    "write": {
+      "uci": [
+        "firewall"
+      ]
+    }
+  },
+  "luci-app-mt6890-telegram": {
+    "description": "Grant access to Telegram notifications",
+    "read": {
+      "ubus": {
+        "luci.telegram": [
+          "chats"
+        ]
+      },
+      "uci": [
+        "mt6890-telegram"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.telegram": [
+          "test",
+          "run"
+        ]
+      },
+      "uci": [
+        "mt6890-telegram"
+      ]
+    }
+  }
 }

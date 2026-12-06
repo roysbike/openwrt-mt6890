@@ -108,7 +108,7 @@ return baseclass.extend({
 		'home': true, 'uniwrt-overview': true, 'uniwrt-netmap': true, 'mobile': true,
 		'statistics': true, 'notifications': true, 'logout': true,
 		'network': [ 'internet', 'home', 'wifi', 'portfw', 'qos', 'ethwan' ],
-		'system': [ 'homekit', 'admin', 'flash', 'reboot' ],
+		'system': [ 'admin', 'flash', 'reboot' ],
 		'vpn': [ 'wireguard' ]
 	},
 
