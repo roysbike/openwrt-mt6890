@@ -67,7 +67,23 @@ function isUnder(path, page) {
 
 return baseclass.extend({
 	__init__() {
-		ui.menu.load().then(L.bind(this.render, this));
+		ui.menu.load().then(tree => {
+			/* LuCI keeps the menu tree for the whole login session; pages
+			   installed after login stay hidden until the cache is dropped.
+			   Rebuild it once per distinct set of missing pages. */
+			this.tree = tree;
+			const missing = GROUPS.filter(g => typeof g.pages != 'string')
+				.reduce((a, g) => a.concat(g.pages.map(p => p[0])), [])
+				.filter(p => !this.node(p)).join(' ');
+			let seen = null;
+			try { seen = sessionStorage.getItem('cpe-menu-missing'); } catch (e) {}
+			if (!missing || missing === seen)
+				return tree;
+			try { sessionStorage.setItem('cpe-menu-missing', missing); } catch (e) {}
+			ui.menu.flushCache();
+			ui.menu.menu = null;
+			return ui.menu.load();
+		}).then(L.bind(this.render, this));
 	},
 
 	node(path) {
