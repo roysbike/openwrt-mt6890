@@ -1,0 +1,16 @@
+#!/bin/sh
+# Register the CPE theme. It becomes the default only on a fresh install
+# (the port's 97-mt6890-luci-theme picks the default on first boot).
+uci -q batch <<-EOF
+	set luci.themes.CPE=/luci-static/cpe
+	commit luci
+EOF
+if [ "$PKG_UPGRADE" != 1 ] && [ -z "$IPKG_INSTROOT" ]; then
+	case "$(uci -q get luci.main.mediaurlbase)" in
+	''|/luci-static/argon|/luci-static/bootstrap)
+		uci set luci.main.mediaurlbase=/luci-static/cpe
+		uci commit luci
+		;;
+	esac
+fi
+exit 0

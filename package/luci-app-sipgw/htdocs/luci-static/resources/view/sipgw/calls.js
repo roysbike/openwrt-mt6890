@@ -107,7 +107,7 @@ return view.extend({
 		o = s.option(form.DummyValue, 'label', _('Provider'));
 		o.textvalue = function(sid) {
 			var t = uci.get('sipgw', sid) || {};
-			return E('strong', (t.label || sid) + (t.enabled == '1' ? '' : ' (' + _('off') + ')'));
+			return E('strong', [ (t.label || sid) + (t.enabled == '1' ? '' : ' (' + _('off') + ')') ]);
 		};
 
 		o = s.option(form.MultiValue, 'ring', _('Ring these phones'));

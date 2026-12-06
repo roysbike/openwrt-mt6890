@@ -100,3 +100,23 @@ ssh root@router 'dd if=/dev/mtd29ro bs=256k' > rootfs_a.bin      # rootfs_a, 64 
 python3 scripts/ubi-extract.py rootfs_a.bin vols/   # vol0 = squashfs
 unsquashfs -d sqa vols/vol0.bin
 ```
+
+## 9. CPE theme and Home page (2026-12-06)
+
+A router-style LuCI layout, original work (no vendor web files are used; the stock D-Link UI only
+served as a layout reference: blue header, section tiles, sidebar).
+
+| Piece | Where |
+|---|---|
+| Theme `luci-theme-cpe` | `package/luci-theme-cpe`: `ucode/template/themes/cpe/{header,footer,sysauth}.ut`, `htdocs/luci-static/cpe/cpe.css`, `htdocs/luci-static/resources/menu-cpe.js`. Widgets reuse `luci-theme-bootstrap`'s `cascade.css` (dependency); `cpe.css` adds layout and colours. Login = bootstrap's `bootstrap.sysauth` view on a blue card |
+| Tiles | `GROUPS` in `menu-cpe.js`: Home, Internet (Ethernet WAN, failover status, interfaces, LAN/DHCP, firewall, SQM, traffic, diagnostics), Wi-Fi, Mobile (cellular status, SMS), Telephony (children of `admin/services/sipgw`), More (the complete standard menu as a panel). Pages that are not installed are skipped; the longest matching menu path picks the tile and the sidebar entry; pages with sub-pages get the usual tab bar |
+| Home page | `luci-app-mt6890`: `view/mt6890/home.js`, menu `admin/home` (order 1, so it is the landing page in every theme), ACL `luci-app-mt6890-home`. Internet -> router -> devices diagram (5G type, operator, signal bars, cable/5G failover state), uptime / WAN IP / traffic strip, cards for mobile network, Wi-Fi, telephony, devices |
+| Devices | new rpcd method `luci.mt6890 clients`: `ip -4 neigh` on `br-lan` (REACHABLE/DELAY/PROBE = active, STALE = seen), names from DHCP leases |
+| Default theme | `30_luci-theme-cpe` registers the theme; `97-mt6890-luci-theme` makes CPE the first-boot default when installed (Argon otherwise). Argon/Bootstrap stay selectable in System > System > Language and Style |
+
+The vendor DTB reports the reference board (`MediaTek evb6890v1_64_cpe_nand`); header and Home show
+`DWR-2000M A3 (MT6890)` instead.
+
+Hardening done at the same time: LuCI's `E(tag, attrs, "string")` sets `innerHTML` (only arrays become
+text nodes). Four places passed config values as a bare string (provider label, phone number, SIM
+number); they are wrapped in arrays now, so a value like `<img onerror=…>` is shown as text.

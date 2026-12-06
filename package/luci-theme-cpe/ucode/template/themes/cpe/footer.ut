@@ -1,0 +1,28 @@
+{#
+ CPE theme footer. Keeps the port credit of mt6890-luci-footer.
+ Licensed to the public under the Apache License 2.0.
+-#}
+{% import { readfile } from 'fs'; %}
+		{% if (!blank_page): %}
+			</div>
+		</div>
+		<footer class="cpe-wrap cpe-foot">
+			<span>
+				<a href="{{ entityencode(version.disturl ?? '#', true) }}" target="_blank" rel="noreferrer">
+					{{ version.distname }} {{ version.distversion }}</a>
+				· {{ version.luciname }} ({{ version.luciversion }})
+				{% if (lua_active): %}
+					· {{ _('Lua compatibility mode active') }}
+				{% endif %}
+			</span>
+		{% let portver = 'port'; %}
+		{% try { let portmatch = match(readfile('/etc/mt6890_release'), /MT6890_PORT_VERSION=(\S+)/); if (portmatch) portver = 'port ' + portmatch[1]; } catch(e) { } %}
+			<span>
+				DWR-2000M A3 (MT6890) {{ portver }} &mdash; developed &amp; maintained by
+				<a href="https://github.com/Mr-JoE1" target="_blank" rel="noreferrer">Maher</a>
+			</span>
+		</footer>
+		<script>L.require('menu-cpe')</script>
+		{% endif %}
+	</body>
+</html>

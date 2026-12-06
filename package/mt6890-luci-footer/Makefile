@@ -10,7 +10,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mt6890-luci-footer
-PKG_VERSION:=2
+PKG_VERSION:=3
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 
@@ -20,7 +20,7 @@ define Package/mt6890-luci-footer
   SECTION:=luci
   CATEGORY:=LuCI
   TITLE:=DWR-2000M A3 LuCI footer credit
-  DEPENDS:=+luci-theme-argon +luci-theme-bootstrap
+  DEPENDS:=+luci-theme-argon +luci-theme-bootstrap +luci-theme-cpe
   PKGARCH:=all
 endef
 

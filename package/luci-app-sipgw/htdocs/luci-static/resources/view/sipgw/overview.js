@@ -30,7 +30,7 @@ return view.extend({
 	renderProviders: function(st) {
 		var rows = uci.sections('sipgw', 'trunk').map(function(t) {
 			var s = common.regState(st, t['.name']);
-			return [ E('strong', t.label || t['.name']), common.badge(s[0], s[1]), t.username || '-', t.host || '-' ];
+			return [ E('strong', [ t.label || t['.name'] ]), common.badge(s[0], s[1]), t.username || '-', t.host || '-' ];
 		});
 		return common.table([ _('Provider'), _('State'), _('Login'), _('Server') ], rows,
 			_('No providers yet: add one on the Providers tab.'));
@@ -42,7 +42,7 @@ return view.extend({
 			var s = common.phoneState(st, p.ext), note = '';
 			if (p.kind == 'fxs' && fx && !fx.installed) { s = { text: _('bridge not installed'), state: 'warn' }; }
 			if (s.from) note = s.from + (s.rtt ? ' · ' + s.rtt : '');
-			return [ E('strong', p.ext), p.name, p.kind == 'fxs' ? _('Analog (FXS)') : 'SIP', common.badge(s.text, s.state), note || '-' ];
+			return [ E('strong', [ p.ext ]), p.name, p.kind == 'fxs' ? _('Analog (FXS)') : 'SIP', common.badge(s.text, s.state), note || '-' ];
 		});
 		return common.table([ _('Number'), _('Name'), _('Type'), _('State'), _('Connected from') ], rows,
 			_('No phones: add one on the Phones tab.'));

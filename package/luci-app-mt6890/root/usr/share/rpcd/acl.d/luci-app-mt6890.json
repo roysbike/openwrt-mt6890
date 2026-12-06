@@ -47,5 +47,38 @@
         ]
       }
     }
+  },
+  "luci-app-mt6890-home": {
+    "description": "Home page: status of internet, Wi-Fi, mobile network, telephony and devices",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "status",
+          "clients"
+        ],
+        "luci-rpc": [
+          "getDHCPLeases",
+          "getNetworkDevices"
+        ],
+        "network.interface": [
+          "dump"
+        ],
+        "network.wireless": [
+          "status"
+        ],
+        "system": [
+          "info",
+          "board"
+        ],
+        "luci.sipgw": [
+          "status"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "sipgw",
+        "wireless"
+      ]
+    }
   }
 }

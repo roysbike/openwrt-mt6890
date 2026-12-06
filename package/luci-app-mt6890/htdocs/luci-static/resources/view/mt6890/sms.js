@@ -242,7 +242,7 @@ return view.extend({
 
 	renderInfo: function(box, info) {
 		box.replaceChildren(E('p', [
-			_('Number') + ': ', E('strong', info.number || '-'), ' · ',
+			_('Number') + ': ', E('strong', [ info.number || '-' ]), ' · ',
 			_('SMS centre') + ': ' + (info.smsc || '-') + ' · ',
 			_('SIM storage') + ': ' + (info.used || 0) + ' / ' + (info.total || 0),
 			info.used && info.total && info.used >= info.total

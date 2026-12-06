@@ -212,13 +212,25 @@ method_status() {
 	return 0
 }
 
+# LAN neighbours with a MAC (any state but FAILED/INCOMPLETE), one per MAC.
+# REACHABLE/DELAY/PROBE = active now; STALE = seen recently.
+method_clients() {
+	printf '{"clients":['
+	ip -4 neigh show dev br-lan 2>/dev/null | awk '
+		$2 == "lladdr" && $NF != "FAILED" && $NF != "INCOMPLETE" && !seen[$3]++ {
+			printf "%s{\"ip\":\"%s\",\"mac\":\"%s\",\"state\":\"%s\"}", (n++ ? "," : ""), $1, toupper($3), $NF
+		}'
+	printf ']}\n'
+}
+
 case "$1" in
 list)
-	printf '{"status":{}}\n'
+	printf '{"status":{},"clients":{}}\n'
 	;;
 call)
 	case "$2" in
 	status) method_status ;;
+	clients) method_clients ;;
 	*)
 		printf '{"error":"Method not found"}\n'
 		exit 1
@@ -226,7 +238,7 @@ call)
 	esac
 	;;
 *)
-	echo "usage: ${0##*/} list | call status" >&2
+	echo "usage: ${0##*/} list | call status|clients" >&2
 	exit 2
 	;;
 esac
