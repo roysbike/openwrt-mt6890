@@ -110,12 +110,10 @@
 		}
 	},
 	"luci-app-mt6890-traffic": {
-		"description": "Grant access to traffic statistics",
+		"description": "Grant access to traffic insights",
 		"read": {
 			"ubus": {
 				"luci.mt6890": [
-					"rates",
-					"traffic",
 					"dpi"
 				],
 				"luci-rpc": [

@@ -176,6 +176,11 @@ row produced its `-m mac` rule.
 
 ## 12. Traffic page (replaces vnStat Graphs)
 
+> Removed again on 2026-12-06: the dark Grafana look did not fit the CPE
+> theme. Traffic insights (section 13) replaces it; vnStat and nlbwmon pages
+> stay under More, and their databases are still persisted by
+> `mt6890-trafficdb`.
+
 Internet > Traffic statistics now opens `view/mt6890/traffic.js`: Grafana-style dark panels drawn with
 uPlot 1.6.32 (MIT, bundled unmodified in `htdocs/luci-static/resources/uplot/`, ~53 KB, canvas):
 download/upload now (2 s polls of the uplink byte counters, `luci.mt6890 rates`, includes the

@@ -249,44 +249,6 @@ method_qos() {
 	printf ']}\n'
 }
 
-# Internet > Traffic. rates: byte counters of the uplinks (polled every
-# 2 s by the live chart). traffic: vnStat history of the 5G WAN plus
-# nlbwmon per-device and per-application totals (current period).
-wan_dev() {
-	local d
-	d="$(ubus call network.interface.wan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null)"
-	case "$d" in *[!A-Za-z0-9._-]*|'') d="$(uci -q get vnstat.@vnstat[0].interface)" ;; esac
-	case "$d" in *[!A-Za-z0-9._-]*|'') d=ccmni2 ;; esac
-	echo "$d"
-}
-
-method_rates() {
-	local d e rx tx erx etx
-	d="$(wan_dev)"
-	rx="$(cat /sys/class/net/$d/statistics/rx_bytes 2>/dev/null)"
-	tx="$(cat /sys/class/net/$d/statistics/tx_bytes 2>/dev/null)"
-	e="$(uci -q get ethwan.main.device)"
-	case "$e" in eth0.[2-4]) ;; *) e=eth0.2 ;; esac
-	erx=0; etx=0
-	if [ "$(uci -q get ethwan.main.mode)" = failover ]; then
-		erx="$(cat /sys/class/net/$e/statistics/rx_bytes 2>/dev/null)"
-		etx="$(cat /sys/class/net/$e/statistics/tx_bytes 2>/dev/null)"
-	fi
-	printf '{"t":%s,"dev":"%s","rx":%s,"tx":%s,"eth_rx":%s,"eth_tx":%s}\n' \
-		"$(date +%s)" "$d" "${rx:-0}" "${tx:-0}" "${erx:-0}" "${etx:-0}"
-}
-
-method_traffic() {
-	local d v
-	d="$(uci -q get vnstat.@vnstat[0].interface)"
-	case "$d" in *[!A-Za-z0-9._-]*|'') d="$(wan_dev)" ;; esac
-	v="$(vnstat --json -i "$d" 2>/dev/null)"
-	printf '{"vnstat":%s,"hosts":%s,"apps":%s}\n' \
-		"${v:-null}" \
-		"$(nlbw -c json -g mac -o -rx 2>/dev/null || echo null)" \
-		"$(nlbw -c json -g layer7 -o -rx 2>/dev/null || echo null)"
-}
-
 # Internet > Insights: state of the netifyd aggregator (mt6890-dpi).
 method_dpi() {
 	local running=false
@@ -312,15 +274,13 @@ method_ports() {
 
 case "$1" in
 list)
-	printf '{"status":{},"clients":{},"qos":{},"rates":{},"traffic":{},"dpi":{},"ports":{}}\n'
+	printf '{"status":{},"clients":{},"qos":{},"dpi":{},"ports":{}}\n'
 	;;
 call)
 	case "$2" in
 	status) method_status ;;
 	clients) method_clients ;;
 	qos) method_qos ;;
-	rates) method_rates ;;
-	traffic) method_traffic ;;
 	dpi) method_dpi ;;
 	ports) method_ports ;;
 	*)
