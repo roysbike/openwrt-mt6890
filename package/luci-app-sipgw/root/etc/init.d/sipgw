@@ -37,7 +37,14 @@ apply() {
 }
 
 start_service() {
+	/usr/libexec/sipgw/cdr-keep restore
+	grep -q sipgw/cdr-keep /etc/crontabs/root 2>/dev/null ||
+		echo '17 * * * * /usr/libexec/sipgw/cdr-keep save' >> /etc/crontabs/root
 	apply
+}
+
+stop_service() {
+	/usr/libexec/sipgw/cdr-keep save
 }
 
 reload_service() {

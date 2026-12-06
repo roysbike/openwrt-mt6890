@@ -140,14 +140,17 @@ sim_status() {
 	json_close_object
 }
 
-history() {
-	local f=/var/log/asterisk/cdr-csv/Master.csv
-	json_init
-	json_add_array lines
-	[ -f "$f" ] && tail -n 100 "$f" > "$T"
-	while IFS= read -r l; do json_add_string "" "$l"; done < "$T"
-	json_close_array
-	json_dump
+history() { # {"n": lines, default 100, max 5000}
+	local f=/var/log/asterisk/cdr-csv/Master.csv n
+	json_load "$(cat)" 2>/dev/null && json_get_var n n
+	case "$n" in ''|*[!0-9]*) n=100 ;; esac
+	[ "$n" -gt 5000 ] && n=5000
+	[ "$n" -lt 1 ] && n=100
+	[ -f "$f" ] && tail -n "$n" "$f" > "$T"
+	# awk, not jshn: thousands of lines in a shell loop take seconds
+	awk 'BEGIN { printf "{\"lines\":[" }
+		{ gsub(/[\001-\037]/, " "); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); printf "%s\"%s\"", (NR > 1 ? "," : ""), $0 }
+		END { print "]}" }' "$T"
 }
 
 # --- voicemail (box 1@sipgw, spool on flash) ---------------------------------
@@ -233,7 +236,7 @@ vm_delete() {
 }
 
 case "$1" in
-list) echo '{"status":{},"history":{},"vm_list":{},"vm_play":{"folder":"str","msg":"str"},"vm_delete":{"folder":"str","msg":"str"}}' ;;
+list) echo '{"status":{},"history":{"n":"int"},"vm_list":{},"vm_play":{"folder":"str","msg":"str"},"vm_delete":{"folder":"str","msg":"str"}}' ;;
 call)
 	case "$2" in
 	status) status ;;

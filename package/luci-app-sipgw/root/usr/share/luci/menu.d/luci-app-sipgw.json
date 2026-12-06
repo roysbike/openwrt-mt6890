@@ -23,8 +23,16 @@
       "path": "sipgw/overview"
     }
   },
+  "admin/mobile/telephony/stats": {
+    "title": "Statistics",
+    "order": 15,
+    "action": {
+      "type": "view",
+      "path": "sipgw/stats"
+    }
+  },
   "admin/mobile/telephony/providers": {
-    "title": "Providers",
+    "title": "Trunks",
     "order": 20,
     "action": {
       "type": "view",

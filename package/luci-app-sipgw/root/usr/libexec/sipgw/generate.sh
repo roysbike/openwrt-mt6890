@@ -205,13 +205,23 @@ ring_target() { # list of extensions -> PJSIP/100&PJSIP/101 (only known phones)
 	printf '%s' "$out"
 }
 
+# A trunk has a role and a mode:
+#   role provider  calls in from it go to phones / a PBX trunk / voicemail
+#   role pbx       the main office PBX (FreePBX, MikoPBX): calls from it use
+#                  the routes like a phone does; provider calls can go to it
+#   mode register  the router logs in to the other side (classic account)
+#   mode peer      IP trunk, no registration: matched by host/IP (+ match)
+#   mode account   the other side registers to the router (username/secret)
 add_trunk() {
-	local s="$1" en host port transport user secret fdom srtp proxy codecs ring label
+	local s="$1" en host port transport user secret fdom srtp proxy codecs ring label mode role inbound innum match
 	config_get_bool en "$s" enabled 0
 	[ "$en" = 1 ] || return
+	config_get mode "$s" mode register
+	config_get role "$s" role provider
 	config_get host "$s" host
-	config_get port "$s" port 5061
 	config_get transport "$s" transport tls
+	case "$transport" in tls|udp) ;; *) transport=tls ;; esac
+	if [ "$transport" = udp ]; then config_get port "$s" port 5060; else config_get port "$s" port 5061; fi
 	config_get user "$s" username
 	config_get secret "$s" secret
 	config_get fdom "$s" from_domain
@@ -220,24 +230,39 @@ add_trunk() {
 	config_get codecs "$s" codec "alaw ulaw"
 	config_get ring "$s" ring
 	config_get label "$s" label
+	config_get inbound "$s" inbound
+	config_get innum "$s" inbound_number
+	config_get match "$s" match
+	case "$mode" in register|peer|account) ;; *) mode=register ;; esac
+	case "$role" in provider|pbx) ;; *) role=provider ;; esac
 	if ! is_id "$s"; then log "trunk '$s': bad name - skipped"; return; fi
-	if ! is_host "$host" || ! is_port "$port"; then log "trunk $s: bad host/port - skipped"; return; fi
-	if ! is_user "$user" || [ -z "$secret" ]; then log "trunk $s: username/password missing - skipped"; return; fi
+	if [ "$mode" != account ] && { ! is_host "$host" || ! is_port "$port"; }; then log "trunk $s: bad host/port - skipped"; return; fi
+	# account: the PBX logs in as the endpoint name (pjsip identifies a
+	# registering peer by endpoint name), so its login is always trunk-<id>
+	[ "$mode" = account ] && user="trunk-$s"
+	case "$mode" in
+	register|account)
+		if ! is_user "$user" || [ -z "$secret" ]; then log "trunk $s: username/password missing - skipped"; return; fi ;;
+	peer)
+		{ [ -z "$user" ] || is_user "$user"; } || { log "trunk $s: bad username - ignored"; user=""; }
+		[ -n "$user" ] && [ -n "$secret" ] || { user=""; secret=""; } ;;
+	esac
 	[ -z "$fdom" ] || is_host "$fdom" || { log "trunk $s: bad from_domain - ignored"; fdom=""; }
 	[ -z "$proxy" ] || is_host "$proxy" || { log "trunk $s: bad outbound_proxy - ignored"; proxy=""; }
-	case "$transport" in tls|udp) ;; *) transport=tls ;; esac
 	local allow="" c
 	for c in $codecs; do is_codec "$c" && allow="${allow:+$allow,}$c"; done
 	[ -n "$allow" ] || allow="alaw,ulaw"
 
-	local tp=";transport=$transport" uri="$host:$port"
+	local tp=";transport=$transport" uri="$host:$port" ctx="sipgw-in-$s"
+	[ "$role" = pbx ] && ctx="sipgw-from-$s"
 	local proxyline=""
-	[ -n "$proxy" ] && proxyline="outbound_proxy=sip:$proxy:$port\\;lr\\;transport=$transport"
+	[ -n "$proxy" ] && proxyline="outbound_proxy=sip:$proxy:$port\;lr\;transport=$transport"
 	TRUNKS="$TRUNKS $s"
 
-	cat >> "$P" <<EOF
-
-; trunk $s
+	echo >> "$P"
+	echo "; trunk $s ($role, $mode)" >> "$P"
+	if [ "$mode" = register ]; then
+		cat >> "$P" <<EOF
 [trunk-$s]
 type=registration
 transport=transport-$transport
@@ -254,28 +279,48 @@ expiration=120
 line=yes
 endpoint=trunk-$s
 $proxyline
+EOF
+	fi
+	if [ -n "$user" ]; then
+		cat >> "$P" <<EOF
 
 [trunk-$s-auth]
 type=auth
 auth_type=userpass
 username=$user
 password=$(esc "$secret")
+EOF
+	fi
+	if [ "$mode" = account ]; then
+		cat >> "$P" <<EOF
+
+[trunk-$s]
+type=aor
+max_contacts=1
+remove_existing=yes
+qualify_frequency=30
+EOF
+	else
+		cat >> "$P" <<EOF
 
 [trunk-$s]
 type=aor
 contact=sip:$uri$tp
 qualify_frequency=30
 $proxyline
+EOF
+	fi
+	cat >> "$P" <<EOF
 
 [trunk-$s]
 type=endpoint
 transport=transport-$transport
-context=sipgw-in-$s
+context=$ctx
 disallow=all
 allow=$allow
-outbound_auth=trunk-$s-auth
 aors=trunk-$s
-from_user=$user
+$( [ "$mode" = account ] && printf 'auth=trunk-%s-auth\nidentify_by=username,auth_username\n' "$s" )
+$( [ "$mode" != account ] && [ -n "$user" ] && printf 'outbound_auth=trunk-%s-auth\nfrom_user=%s\n' "$s" "$user" )
 ${fdom:+from_domain=$fdom}
 $(srtp_opts "$srtp")
 direct_media=no
@@ -283,27 +328,69 @@ rtp_symmetric=yes
 force_rport=yes
 rewrite_contact=yes
 dtmf_mode=rfc4733
+$( [ "$role" = pbx ] && printf 'trust_id_inbound=yes\nsend_pai=yes\n' )
 $proxyline
+EOF
+	if [ "$mode" != account ]; then
+		local mlist="$host" mm
+		for mm in $match; do
+			case "$mm" in *[!0-9./]*) log "trunk $s: match '$mm' is not an IP/CIDR - ignored" ;; *) mlist="$mlist,$mm" ;; esac
+		done
+		cat >> "$P" <<EOF
 
 [trunk-$s]
 type=identify
 endpoint=trunk-$s
-match=$host
+match=$mlist
 EOF
+	fi
 
-	# inbound: ring the configured phones, or every phone
-	local tgt
+	# PBX: its calls are dialled like a phone's (local phones, routes)
+	if [ "$role" = pbx ]; then
+		cat >> "$X" <<EOF
+
+[sipgw-from-$s]
+exten => _[*#+0-9].,1,NoOp(from PBX $s to \${EXTEN})
+ same => n,Set(__SIPGW_VIA=$(printf '%s' "${label:-$s}" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-15))
+ same => n,Goto(sipgw-phones,\${EXTEN},1)
+EOF
+		return
+	fi
+
+	# provider: ring the configured phones / hand the call to a PBX trunk
+	local tgt pbx=""
 	tgt="$(ring_target "${ring:-$PHONES}")"
+	if [ -n "$inbound" ] && [ "$inbound" != phones ]; then
+		local pen prole
+		config_get_bool pen "$inbound" enabled 0
+		config_get prole "$inbound" role provider
+		if is_id "$inbound" && [ "$pen" = 1 ] && [ "$prole" = pbx ]; then pbx="$inbound"
+		else log "trunk $s: inbound target '$inbound' is not an enabled PBX trunk - ringing phones"; fi
+	fi
+	case "$innum" in *[!0-9*#+]*) log "trunk $s: inbound number must be digits - ignored"; innum="" ;; esac
 	cat >> "$X" <<EOF
 
 [sipgw-in-$s]
 exten => s,1,Goto(sipgw-ring-$s,s,1)
-exten => _[+0-9a-zA-Z].,1,Goto(sipgw-ring-$s,s,1)
+exten => _[+0-9a-zA-Z].,1,Set(__SIPGW_DID=\${EXTEN})
+ same => n,Goto(sipgw-ring-$s,s,1)
 
 [sipgw-ring-$s]
-exten => s,1,NoOp(inbound via $s from \${CALLERID(all)})
+exten => s,1,NoOp(inbound via $s from \${CALLERID(all)} to \${SIPGW_DID})
  same => n,Set(__SIPGW_VIA=$(printf '%s' "${label:-$s}" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-15))
 EOF
+	if [ -n "$pbx" ]; then
+		# number sent to the PBX: fixed, else the dialled number (DID), else the account login
+		cat >> "$X" <<EOF
+ same => n,Set(SIPGW_TO=\${IF(\$["\${SIPGW_DID}" != ""]?\${SIPGW_DID}:${user:-s})})
+EOF
+		[ -n "$innum" ] && echo " same => n,Set(SIPGW_TO=$innum)" >> "$X"
+		cat >> "$X" <<EOF
+ same => n,Dial(PJSIP/\${SIPGW_TO}@trunk-$pbx,120)
+ same => n,GotoIf(\$["\${DIALSTATUS}" = "ANSWER" | "\${DIALSTATUS}" = "BUSY" | "\${DIALSTATUS}" = "NOANSWER" | "\${DIALSTATUS}" = "CANCEL"]?end)
+ same => n,NoOp(PBX $pbx unreachable (\${DIALSTATUS}): local fallback)
+EOF
+	fi
 	if [ -n "$VMBOX" ]; then
 		# nobody answers within ring_seconds (or all busy) -> voicemail
 		[ -n "$tgt" ] && cat >> "$X" <<EOF
@@ -311,15 +398,12 @@ EOF
  same => n,GotoIf(\$["\${DIALSTATUS}" = "ANSWER"]?end)
 EOF
 		echo " same => n,VoiceMail($VMBOX,u)" >> "$X"
-		echo " same => n(end),Hangup()" >> "$X"
-		return
-	fi
-	if [ -n "$tgt" ]; then
+	elif [ -n "$tgt" ]; then
 		echo " same => n,Dial($tgt,60)" >> "$X"
 	else
 		echo " same => n,Busy(5)" >> "$X"
 	fi
-	echo " same => n,Hangup()" >> "$X"
+	echo " same => n(end),Hangup()" >> "$X"
 }
 
 # extensions.conf header, then trunks append their inbound contexts
@@ -487,7 +571,7 @@ congestion=yes
 
 ; cdr_csv declines to load without this section (no call history)
 [csv]
-usegmtime=no
+usegmtime=yes
 loguniqueid=no
 loguserfield=no
 accountlogs=no

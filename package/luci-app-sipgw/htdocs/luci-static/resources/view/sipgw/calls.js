@@ -99,10 +99,11 @@ return view.extend({
 
 		/* --- incoming ---------------------------------------------------- */
 		s = m.section(form.GridSection, 'trunk', _('Incoming calls'),
-			_('Which phones ring when a call arrives through a provider. Nothing selected = all phones ring.'));
+			_('Which phones ring when a call arrives through a provider. Nothing selected = all phones ring. A provider that hands its calls to the main PBX (Trunks page) rings these phones only when the PBX does not take the call.'));
 		s.addremove = false;
 		s.anonymous = false;
 		s.nodescriptions = true;
+		s.filter = function(sid) { return uci.get('sipgw', sid, 'role') != 'pbx'; };
 
 		o = s.option(form.DummyValue, 'label', _('Provider'));
 		o.textvalue = function(sid) {

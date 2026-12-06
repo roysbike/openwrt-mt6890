@@ -6,7 +6,7 @@
 /* Shared helpers for the Telephony pages (luci-app-sipgw). */
 
 var callStatus = rpc.declare({ object: 'luci.sipgw', method: 'status' });
-var callHistory = rpc.declare({ object: 'luci.sipgw', method: 'history', expect: { lines: [] } });
+var callHistory = rpc.declare({ object: 'luci.sipgw', method: 'history', params: [ 'n' ], expect: { lines: [] } });
 
 /* Provider presets: choosing one fills the account form. */
 var PRESETS = {
@@ -21,6 +21,26 @@ var PRESETS = {
 		srtp: 'required', from_domain: 'sip.novofon.ru', codec: [ 'alaw', 'ulaw' ],
 		login: '12345-101',
 		hint: _('Login of a virtual PBX extension: <account>-<extension>. Novofon only places calls from Russian IP addresses.')
+	},
+	du: {
+		label: 'du business SIP trunk', host: '', port: '5060', transport: 'udp', role: 'provider', mode: 'peer',
+		srtp: 'none', from_domain: '', codec: [ 'alaw', 'ulaw' ], login: '',
+		hint: _('du gives the trunk as IP-to-IP (their SBC address) or with a login. Enter the SBC address du sent; add more of their addresses under Advanced > Also accept from. Often it runs on a dedicated APN/VPN: the SBC must be reachable from the router.')
+	},
+	etisalat: {
+		label: 'Etisalat (e&) business SIP trunk', host: '', port: '5060', transport: 'udp', role: 'provider', mode: 'peer',
+		srtp: 'none', from_domain: '', codec: [ 'alaw', 'ulaw' ], login: '',
+		hint: _('Etisalat SIP trunk: IP-to-IP to their SBC, or registration with the login they issued (choose "Router logs in"). Use the SBC address from the provisioning letter.')
+	},
+	freepbx: {
+		label: 'FreePBX / Asterisk (main PBX)', host: '', port: '5060', transport: 'udp', role: 'pbx', mode: 'peer',
+		srtp: 'none', from_domain: '', codec: [ 'alaw', 'ulaw' ], login: '',
+		hint: _('In FreePBX: Connectivity > Trunks > Add SIP (chan_pjsip) trunk, SIP server = this router, port 5060, no registration, authentication none; then an outbound route to it and an inbound route for the numbers it delivers.')
+	},
+	mikopbx: {
+		label: 'MikoPBX (main PBX)', host: '', port: '5060', transport: 'udp', role: 'pbx', mode: 'peer',
+		srtp: 'none', from_domain: '', codec: [ 'alaw', 'ulaw' ], login: '',
+		hint: _('In MikoPBX: Providers > Add SIP provider, type "No registration" (or "Inbound registration" with the login shown here), host = this router, port 5060.')
 	},
 	custom: {
 		label: _('Other provider'), host: '', port: '5061', transport: 'tls',
@@ -93,11 +113,25 @@ function simInfo(st) {
 	};
 }
 
+/* the trunk's SIP contact: status Avail/Unavail and round-trip time (ms) */
+function trunkContact(st, id) {
+	return ((st && st.contacts) || []).filter(function(x) { return x.aor == 'trunk-' + id; })[0] || null;
+}
+
 function regState(st, id) {
 	var r = ((st && st.registrations) || []).filter(function(x) { return x.name == id; })[0];
 	var t = uci.get('sipgw', id) || {};
 	if (t.enabled != '1') return [ _('disabled'), 'off' ];
 	if (!st || !st.running) return [ _('PBX stopped'), 'err' ];
+	var mode = t.mode || 'register';
+	if (mode != 'register') {
+		/* IP trunk / the other side logs in: judged by SIP OPTIONS (qualify) */
+		var c = trunkContact(st, id);
+		if (!c) return mode == 'account' ? [ _('waiting for login'), 'warn' ] : [ _('checking…'), 'warn' ];
+		if (c.status == 'Avail') return [ mode == 'account' ? _('logged in') : _('reachable'), 'ok' ];
+		if (c.status == 'Unavail') return [ _('unreachable'), 'err' ];
+		return [ String(c.status || '').toLowerCase() || _('unknown'), 'warn' ];
+	}
 	if (!r) return [ _('not registered'), 'err' ];
 	if (r.status == 'Registered') return [ _('online'), 'ok' ];
 	if (r.status == 'Rejected') return [ _('login rejected'), 'err' ];
@@ -220,12 +254,21 @@ function parseHistory(lines) {
 		var ctx = f[3], chan = f[5], dchan = f[6], c = { src: f[1], dst: f[2], disposition: f[14],
 			billsec: +f[13] || 0, start: f[9] ? new Date(f[9].replace(' ', 'T') + 'Z') : null };
 		var m = /^sipgw-(?:in|ring)-(.+)$/.exec(ctx);
+		var pm = /^sipgw-from-(.+)$/.exec(ctx);
 		var tm = /PJSIP\/trunk-([A-Za-z0-9_]+)-/.exec(dchan);
+		c.answered = c.disposition == 'ANSWERED';
+		c.duration = +f[12] || 0;
 		if (m) {
 			c.dir = 'in'; c.provider = m[1];
 			var to = /^PJSIP\/([0-9]+)-/.exec(dchan);
-			c.to = to ? to[1] : '';
+			c.to = to ? to[1] : (tm ? trunkLabel(tm[1]) : (/VoiceMail/.test(f[7]) ? _('voicemail') : ''));
+			c.pbx = tm ? tm[1] : '';
 			c.from = f[1];
+		} else if (pm) {
+			/* placed by the main PBX: out through a provider, or to a local phone */
+			c.dir = tm ? 'out' : 'local'; c.provider = tm ? tm[1] : ''; c.pbx = pm[1];
+			c.from = trunkLabel(pm[1]) + (f[1] ? ' · ' + f[1] : '');
+			c.to = f[2];
 		} else {
 			c.dir = tm ? 'out' : 'local'; c.provider = tm ? tm[1] : '';
 			var fr = /^PJSIP\/([0-9]+)-/.exec(chan);
@@ -258,7 +301,7 @@ function genSecret() {
 
 return baseclass.extend({
 	status: function() { return L.resolveDefault(callStatus(), null); },
-	history: function() { return L.resolveDefault(callHistory(), []); },
+	history: function(n) { return L.resolveDefault(callHistory(n), []); },
 	PRESETS: PRESETS,
 	REGIONS: REGIONS,
 	badge: badge,
@@ -266,6 +309,7 @@ return baseclass.extend({
 	trunkLabel: trunkLabel,
 	phones: phones,
 	regState: regState,
+	trunkContact: trunkContact,
 	simInfo: simInfo,
 	phoneState: phoneState,
 	routeNumbers: routeNumbers,
