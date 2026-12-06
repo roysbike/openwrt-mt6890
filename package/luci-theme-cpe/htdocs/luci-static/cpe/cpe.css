@@ -459,3 +459,12 @@ body.cpe.cpe-blank #modal_overlay .btn.cbi-button-positive {
 
 	#maincontent.cpe-main { padding: 16px 12px; }
 }
+
+/* radio lists (widget = 'radio'): the cascade draws an empty fake box
+   label next to the real input; keep the native radio and a plain title */
+.cbi-radio > input + label:empty { display: none; }
+.cbi-radio { display: inline-flex; align-items: flex-start; gap: 8px; padding: 5px 0; line-height: 20px; }
+.cbi-radio > input { margin: 3px 0 0; flex: none; }
+.cbi-value-field > div > br { display: none; }
+.cbi-value-field > div > .cbi-radio { display: flex; }
+label.cbi-value-title[for^="widget."] { border: 0; background: none; box-shadow: none; }

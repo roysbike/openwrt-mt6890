@@ -187,3 +187,31 @@ Ethernet WAN in failover mode), today / this month with a month estimate, live c
 vnStat and nlbwmon keep their databases in `/var` (RAM): `mt6890-trafficdb` copies them to
 `/etc/traffic-db` hourly (cron, minute 7) and at shutdown (STOP=95), and restores them at boot
 before the daemons (START=55). `/etc/traffic-db/` is kept across sysupgrade.
+
+## 13. Traffic insights (DPI) and the ports page
+
+**Traffic insights** (Internet → Traffic insights) shows which applications
+each device uses, in the style of UniFi traffic insights (own design, no
+third-party assets):
+
+- Netify Agent `netifyd` 4.4.7 (GPL, nDPI) watches `br-lan`; the cloud
+  sink is off, the agent only serves `/var/run/netifyd/netifyd.sock`.
+  Cost on the router: ~21-28 MB RSS, ~3% CPU of one core.
+- `/usr/libexec/mt6890-dpi/agg.uc` (ucode, run by `/etc/init.d/mt6890-dpi`
+  as `socat … | ucode agg.uc`) turns `flow` / `flow_stats` / `flow_purge`
+  events into bytes per device (MAC) × application per day (7 days kept)
+  and a 5-minute series per category (24 h). Download = `other_bytes`,
+  upload = `local_bytes`. State: `/tmp/mt6890-dpi.json`, copied hourly to
+  `/etc/traffic-db/dpi.json` by `mt6890-trafficdb`.
+- rpc `luci.mt6890 dpi`; page `view/mt6890/insights.js`: category donut,
+  24 h stacked columns, applications and devices tables with cross
+  filtering (click an app → who uses it, click a device → its apps).
+- HW NAT: flows offloaded to the PPE are invisible to netifyd, so
+  `mt6890-qos` keeps the bind threshold at 65535 while netifyd is enabled,
+  even with SQM off.
+
+**Ports page** (Internet → Ethernet WAN) now talks about the case labels:
+LAN1 = switch port 0 (`eth0.1`), LAN2/WAN = switch port 1 (`eth0.2`),
+live link/speed from `swconfig` (rpc `luci.mt6890 ports`). The cable
+connection type (DHCP / static / PPPoE) is edited in place and stored in
+`network.ethwan`; `mt6890-ethwan` keeps a proto the user chose.

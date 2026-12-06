@@ -15,15 +15,20 @@
 			"ubus": {
 				"network.interface": [
 					"dump"
+				],
+				"luci.mt6890": [
+					"ports"
 				]
 			},
 			"uci": [
-				"ethwan"
+				"ethwan",
+				"network"
 			]
 		},
 		"write": {
 			"uci": [
-				"ethwan"
+				"ethwan",
+				"network"
 			]
 		}
 	},
@@ -110,7 +115,8 @@
 			"ubus": {
 				"luci.mt6890": [
 					"rates",
-					"traffic"
+					"traffic",
+					"dpi"
 				],
 				"luci-rpc": [
 					"getHostHints"

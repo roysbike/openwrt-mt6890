@@ -82,5 +82,18 @@
 				"luci-app-mt6890-traffic"
 			]
 		}
+	},
+	"admin/network/insights": {
+		"title": "Traffic insights",
+		"order": 28,
+		"action": {
+			"type": "view",
+			"path": "mt6890/insights"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-traffic"
+			]
+		}
 	}
 }

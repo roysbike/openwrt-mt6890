@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+# Traffic insights: aggregate the Netify Agent (netifyd) flow stream per
+# client and application (/usr/libexec/mt6890-dpi/agg.uc). Respawned by
+# procd; the stream ends whenever netifyd restarts.
+START=96
+USE_PROCD=1
+
+start_service() {
+	[ -x /usr/sbin/netifyd ] || return 0
+	procd_open_instance
+	procd_set_param command /bin/sh -c \
+		'while [ ! -S /var/run/netifyd/netifyd.sock ]; do sleep 5; done; exec socat -u UNIX-CONNECT:/var/run/netifyd/netifyd.sock - | ucode /usr/libexec/mt6890-dpi/agg.uc'
+	procd_set_param respawn 3600 10 0
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+stop_service() {
+	# the aggregator writes its state on EOF; give it the stream end
+	pkill -f 'socat -u UNIX-CONNECT:/var/run/netifyd/netifyd.sock' 2>/dev/null
+	sleep 1
+}

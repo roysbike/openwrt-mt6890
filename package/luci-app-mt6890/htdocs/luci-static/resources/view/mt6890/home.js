@@ -196,11 +196,11 @@ return view.extend({
 			ethState = 'unk'; ethDim = true;
 		}
 		else if (!u.failover) {
-			ethSub = [ E('div', [ _('port %s').format(e.device || 'eth0.2') ]), E('div', [ pill(_('LAN port')) ]) ];
+			ethSub = [ E('div', [ _('port LAN2/WAN') ]), E('div', [ pill(_('used as LAN')) ]) ];
 			ethState = 'unk'; ethDim = true;
 		}
 		else {
-			ethSub = [ E('div', [ (e.primary == 'wan' ? _('backup') : _('primary')) + ' · ' + (e.device || 'eth0.2') ]),
+			ethSub = [ E('div', [ (e.primary == 'wan' ? _('backup') : _('primary')) + ' · LAN2/WAN' ]),
 				E('div', [ u.ethUp ? role(true, u.useEth) : pill(_('no cable'), 'err'), ' ', ipv4(u.eth) || '' ]) ];
 			ethState = u.ethUp ? (u.useEth ? 'ok' : 'stby') : 'err';
 		}

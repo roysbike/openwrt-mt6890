@@ -287,9 +287,32 @@ method_traffic() {
 		"$(nlbw -c json -g layer7 -o -rx 2>/dev/null || echo null)"
 }
 
+# Internet > Insights: state of the netifyd aggregator (mt6890-dpi).
+method_dpi() {
+	local running=false
+	pidof netifyd >/dev/null && running=true
+	printf '{"netifyd":%s,"state":%s}\n' "$running" "$(cat /tmp/mt6890-dpi.json 2>/dev/null || echo null)"
+}
+
+# Physical Ethernet ports on the case: LAN1 = switch port 0 (eth0.1),
+# LAN2/WAN = switch port 1 (eth0.2, the stock LAN/WAN port).
+method_ports() {
+	local p l n=0
+	printf '{"ports":['
+	for p in 0 1; do
+		l="$(swconfig dev switch0 port $p get link 2>/dev/null)"
+		printf '%s{"port":%d,"up":%s,"speed":"%s","duplex":"%s"}' "$([ $n -gt 0 ] && echo ,)" $p \
+			"$(case "$l" in *link:up*) echo true ;; *) echo false ;; esac)" \
+			"$(echo "$l" | sed -n 's/.*speed:\([0-9]*\).*/\1/p')" \
+			"$(case "$l" in *full-duplex*) echo full ;; *half-duplex*) echo half ;; esac)"
+		n=$((n + 1))
+	done
+	printf ']}\n'
+}
+
 case "$1" in
 list)
-	printf '{"status":{},"clients":{},"qos":{},"rates":{},"traffic":{}}\n'
+	printf '{"status":{},"clients":{},"qos":{},"rates":{},"traffic":{},"dpi":{},"ports":{}}\n'
 	;;
 call)
 	case "$2" in
@@ -298,6 +321,8 @@ call)
 	qos) method_qos ;;
 	rates) method_rates ;;
 	traffic) method_traffic ;;
+	dpi) method_dpi ;;
+	ports) method_ports ;;
 	*)
 		printf '{"error":"Method not found"}\n'
 		exit 1

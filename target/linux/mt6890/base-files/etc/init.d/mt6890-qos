@@ -5,7 +5,8 @@
 # bind threshold is raised (flows stay on the CPU, ~250 Mbit/s measured at
 # ~10% CPU) and mangle rules set DSCP so simple.qos puts voice and
 # interactive traffic in its priority class and big uploads in background.
-# SQM off or this service disabled -> stock threshold 30, rules removed.
+# SQM off or this service disabled -> rules removed, stock threshold 30
+# (65535 kept while netifyd is enabled: insights need the packets).
 # Re-applied by a firewall include after every firewall reload.
 START=99
 USE_PROCD=1
@@ -73,6 +74,11 @@ sqm_on() {
 	[ "$(uci -q get sqm.wan.enabled)" = 1 ]
 }
 
+# traffic insights (netifyd) counts packets on the CPU path as well
+dpi_on() {
+	[ -x /etc/init.d/netifyd ] && /etc/init.d/netifyd enabled
+}
+
 threshold() {
 	[ -w $HNAT ] && echo "1 $1" > $HNAT
 }
@@ -83,8 +89,8 @@ start_service() {
 		rules_add
 		logger -t mt6890-qos "SQM on: HW NAT bind threshold raised, traffic classes set"
 	else
-		threshold 30
 		rules_del
+		if dpi_on; then threshold 65535; else threshold 30; fi
 	fi
 }
 
