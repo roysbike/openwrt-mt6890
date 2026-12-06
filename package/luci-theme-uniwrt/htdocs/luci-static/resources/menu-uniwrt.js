@@ -99,10 +99,62 @@ return baseclass.extend({
 		return Object.assign({}, root, { children: children });
 	},
 
+	/* fork: "simple" menu - only the pages people use day to day; the
+	   Advanced button in the top bar shows the engineering pages too.
+	   Kept in localStorage per browser. A page opened directly (bookmark)
+	   keeps its own category visible. */
+	SIMPLE: {
+		'home': true, 'uniwrt-overview': true, 'uniwrt-netmap': true, 'mobile': true,
+		'statistics': true, 'logout': true,
+		'network': [ 'internet', 'home', 'wifi', 'portfw', 'qos', 'ethwan' ],
+		'system': [ 'admin', 'flash', 'reboot' ],
+		'vpn': [ 'wireguard' ]
+	},
+
+	advanced: function() {
+		try { return localStorage.getItem('mt6890-advanced') === '1'; } catch (e) { return false; }
+	},
+
+	simplify: function(root) {
+		var S = this.SIMPLE, cur = L.env.dispatchpath || [], kids = {};
+		Object.keys(root.children || {}).forEach(function(k) {
+			var n = root.children[k], rule = S[k];
+			if (cur[1] === k && !(Array.isArray(rule) && rule.indexOf(cur[2]) >= 0) && rule !== true) { kids[k] = n; return; }
+			if (rule === true) { kids[k] = n; return; }
+			if (!Array.isArray(rule) || !n.children) return;
+			var sub = {};
+			rule.forEach(function(c) { if (n.children[c]) sub[c] = n.children[c]; });
+			if (Object.keys(sub).length) kids[k] = Object.assign({}, n, { children: sub });
+		});
+		/* keep non-menu nodes (uci, ubus, menu...) untouched */
+		Object.keys(root.children || {}).forEach(function(k) { if (!kids[k] && !root.children[k].title) kids[k] = root.children[k]; });
+		return Object.assign({}, root, { children: kids });
+	},
+
+	advButton: function(tree) {
+		var b = document.getElementById('u-adv-toggle'), self = this;
+		if (!b) return;
+		if (!document.getElementById('u-adv-css')) document.head.appendChild(E('style', { 'id': 'u-adv-css' }, [
+			'.u-adv-toggle{font:600 12px/1 inherit;padding:7px 11px;border-radius:14px;border:1px solid var(--u-border,#d9dee5);background:transparent;color:var(--u-text-2,#4b5563);cursor:pointer;margin-right:6px;white-space:nowrap}',
+			'.u-adv-toggle.on{background:var(--u-accent,#1d6fd1);border-color:var(--u-accent,#1d6fd1);color:#fff}'
+		].join('')));
+		var on = this.advanced();
+		b.classList.toggle('on', on);
+		b.setAttribute('aria-pressed', on ? 'true' : 'false');
+		b.title = on ? _('Showing all settings. Click for the simple menu.') : _('Show engineering settings (status, services, firewall, interfaces…)');
+		b.onclick = function() {
+			try { localStorage.setItem('mt6890-advanced', self.advanced() ? '0' : '1'); } catch (e) {}
+			self.render(tree);
+		};
+	},
+
 	render: function(tree) {
 		var nav = document.getElementById('u-rail-nav');
 		if (!nav) return;
 		nav.innerHTML = '';
+		this.advButton(tree);
+		var modes = document.getElementById('u-rail-modes');
+		if (modes) modes.innerHTML = '';
 
 		/* On real devices the loaded tree's root wraps everything in a single
 		   'admin' node, so getChildren(root) returns just ['admin'] and the
@@ -111,6 +163,7 @@ return baseclass.extend({
 		   become the modes; keep the base for links and active-path checks. */
 		var base = (tree && tree.children && tree.children.admin) ? 'admin' : '';
 		var root = this.withPageTitles(base ? tree.children.admin : tree);
+		if (base && !this.advanced()) root = this.simplify(root);
 		var idx  = base ? 1 : 0;   /* category position within requestpath */
 		var top  = ui.menu.getChildren(root);
 

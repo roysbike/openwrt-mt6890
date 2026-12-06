@@ -311,9 +311,9 @@ return view.extend({
 		if (!uci.get('sipgw', 'general')) return null;
 		var st = d.sip;
 		if (uci.get('sipgw', 'general', 'enabled') == '0')
-			return this.card(_('Telephony'), 'admin/mobile/telephony', E('p', [ pill(_('switched off')) ]));
+			return this.card(_('VoIP'), 'admin/mobile/telephony', E('p', [ pill(_('switched off')) ]));
 		if (!st || !st.running)
-			return this.card(_('Telephony'), 'admin/mobile/telephony', E('p', [ pill(_('PBX not running'), 'err') ]));
+			return this.card(_('VoIP'), 'admin/mobile/telephony', E('p', [ pill(_('PBX not running'), 'err') ]));
 
 		var prov = uci.sections('sipgw', 'trunk').map(function(t) {
 			var r = (st.registrations || []).filter(function(x) { return x.name == t['.name']; })[0];
@@ -330,7 +330,7 @@ return view.extend({
 			return E('div', [ E('span', { 'class': 'cpeh-dot' + (on ? ' on' : '') }), E('strong', [ p.ext ]), ' ', p.name || '' ]);
 		});
 
-		return this.card(_('Telephony'), 'admin/mobile/telephony', kv([
+		return this.card(_('VoIP'), 'admin/mobile/telephony', kv([
 			[ _('Providers'), E('div', prov.length ? prov : [ '-' ]) ],
 			[ _('Phones'), E('div', phones.length ? phones : [ '-' ]) ],
 			[ _('Analog phone'), fx && fx.enabled == '1' ? pill(_('on')) : pill(_('off')) ],

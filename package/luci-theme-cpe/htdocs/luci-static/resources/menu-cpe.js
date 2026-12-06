@@ -48,7 +48,7 @@ const GROUPS = [
 		[ 'admin/mobile/cellular', _('Mobile network') ],
 		[ 'admin/mobile/sms', _('SMS') ]
 	] },
-	{ id: 'phone', title: _('Telephony'), pages: 'admin/mobile/telephony' }
+	{ id: 'phone', title: _('VoIP'), pages: 'admin/mobile/telephony' }
 ];
 
 function svgIcon(name) {

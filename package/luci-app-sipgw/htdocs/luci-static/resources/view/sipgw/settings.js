@@ -13,13 +13,13 @@ return view.extend({
 	render: function() {
 		var m, s, o;
 
-		m = new form.Map('sipgw', _('Telephony settings'));
+		m = new form.Map('sipgw', _('VoIP settings'));
 
 		s = m.section(form.NamedSection, 'general', 'general');
 		s.tab('main', _('General'));
 		s.tab('security', _('Security'));
 
-		o = s.taboption('main', form.Flag, 'enabled', _('Telephony on'),
+		o = s.taboption('main', form.Flag, 'enabled', _('VoIP on'),
 			_('Off stops the PBX and the analog phone bridge and keeps them off after a reboot (frees about 30 MB of memory). Settings are kept.'));
 		o.rmempty = false;
 

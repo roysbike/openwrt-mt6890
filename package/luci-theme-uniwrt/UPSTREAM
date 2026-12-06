@@ -8,3 +8,6 @@ network, signal), the LAN1 / LAN2-WAN ports and a Telephony group (SIP
 phones and the FXS port); marked "D-Link DWR-2000M fork" in the code.
 Local change: menu-uniwrt.js reloads the menu once when the server tree
 differs from the one cached at login (pages added or moved later).
+- menu-uniwrt.js + header.ut: simple menu by default, "Advanced" button in
+  the top bar shows every page (localStorage mt6890-advanced).
+- view/uniwrt/overview.js: VoIP card (luci.sipgw status).

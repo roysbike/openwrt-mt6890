@@ -471,7 +471,7 @@ return view.extend({
 			                      sub: fx.enabled == '1' ? (online[fx.ext || '310'] ? _('ready') : _('waiting for bridge')) : _('FXS port off'),
 			                      on: fx.enabled == '1' && !!online[fx.ext || '310'] });
 			var regs = sip.registrations || [], ok = regs.filter(function(x) { return x.status === 'Registered'; }).length;
-			groups.push({ id: 'tel', kind: 'tel', title: _('Telephony'), up: !!sip.running, rate: null, clients: phones,
+			groups.push({ id: 'tel', kind: 'tel', title: _('VoIP'), up: !!sip.running, rate: null, clients: phones,
 			              sub: sip.running ? _('%d/%d providers online').format(ok, regs.length) + (sip.calls ? ' · ' + N_(sip.calls, '%d call', '%d calls').format(sip.calls) : '')
 			                               : _('PBX not running'), noCount: true });
 		}

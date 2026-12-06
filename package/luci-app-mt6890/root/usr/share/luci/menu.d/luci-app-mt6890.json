@@ -13,7 +13,7 @@
 		}
 	},
 	"admin/mobile": {
-		"title": "5G & Telephony",
+		"title": "5G & VoIP",
 		"order": 7,
 		"action": {
 			"type": "firstchild"

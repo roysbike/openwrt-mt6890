@@ -183,7 +183,7 @@ return view.extend({
 	renderService: function(st) {
 		var g = uci.get('sipgw', 'general') || {};
 		if (g.enabled == '0')
-			return E('p', [ common.badge(_('Telephony is switched off'), 'off'), ' ',
+			return E('p', [ common.badge(_('VoIP is switched off'), 'off'), ' ',
 				_('Turn it on in Settings.') ]);
 		if (!st || !st.running)
 			return E('p', [ common.badge(_('PBX is not running'), 'err'), ' ',
@@ -284,7 +284,7 @@ return view.extend({
 
 		return E([], [
 			E('style', [ TOPO_CSS ]),
-			E('h2', _('Telephony')),
+			E('h2', _('VoIP')),
 			E('div', { 'class': 'cbi-map-descr' }, [
 				_('Phones in this network call through your SIP providers. Set up providers first, then phones, then check where numbers go.')
 			]),

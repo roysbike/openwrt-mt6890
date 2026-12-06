@@ -4,6 +4,7 @@
 'require poll';
 'require ui';
 'require fs';
+'require uci';
 
 var callBoard = rpc.declare({ object: 'system', method: 'board' });
 var callInfo  = rpc.declare({ object: 'system', method: 'info' });
@@ -15,6 +16,8 @@ var callAssoc = rpc.declare({ object: 'iwinfo', method: 'assoclist', params: [ '
 var callUsteer = rpc.declare({ object: 'usteer', method: 'get_clients', expect: { '': {} } });
 var callNetDevs = rpc.declare({ object: 'network.device', method: 'status', expect: { '': {} } });
 /* how busy a radio's channel is: cumulative airtime counters, read per refresh */
+/* fork: VoIP status (luci-app-sipgw); absent package -> card hidden */
+var callSip = rpc.declare({ object: 'luci.sipgw', method: 'status', expect: { '': {} } });
 var callSurvey = rpc.declare({ object: 'iwinfo', method: 'survey', params: [ 'device' ], expect: { results: [] } });
 
 function svgNode(markup) {
@@ -232,6 +235,15 @@ return view.extend({
 			E('div', { 'id': 'u-ov-wifi' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
 		]);
 
+		/* fork: VoIP card (providers, phones, analog line, calls) */
+		var voipCard = E('div', { 'class': 'u-card', 'id': 'u-ov-voip-card', 'hidden': 'hidden' }, [
+			E('div', { 'class': 'u-card-head' }, [
+				E('div', { 'class': 'u-card-ico' }, [ svgNode('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>') ]),
+				E('div', { 'class': 'u-card-title' }, [ E('a', { 'href': L.url('admin/mobile/telephony'), 'style': 'color:inherit' }, [ _('VoIP') ]) ])
+			]),
+			E('div', { 'id': 'u-ov-voip' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
+		]);
+
 		var clientsCard = E('div', { 'class': 'u-card' }, [
 			E('div', { 'class': 'u-card-head' }, [
 				E('div', { 'class': 'u-card-ico' }, [ svgNode(ICO.users) ]),
@@ -323,7 +335,7 @@ return view.extend({
 			grid,
 			/* status cards of equal height, then the actions, then the
 			   live figures (throughput beside clients) */
-			E('div', { 'class': 'u-grid u-ov-cards' }, [ ifaceCard, wifiCard, storageCard ]),
+			E('div', { 'class': 'u-grid u-ov-cards' }, [ ifaceCard, wifiCard, voipCard, storageCard ]),
 			actionsCard,
 			E('div', { 'class': 'u-grid u-ov-live' }, [ thruCard, clientsCard ])
 		].filter(Boolean));
@@ -334,13 +346,15 @@ return view.extend({
 		this.root = root;
 
 		/* static system card */
-		var sysVal = board.model || board.board_name || '–';
+		var sysVal = /evb6890/i.test(board.model || '') ? 'D-Link DWR-2000M' : (board.model || board.board_name || '–');
 		var sysSub = [ board.release ? (board.release.distribution + ' ' + board.release.version) : '', board.kernel ? ('Kernel ' + board.kernel) : '' ].filter(Boolean).join(' · ');
 		root.querySelector('#u-ov-sys').textContent = sysVal;
 		root.querySelector('#u-ov-sys').style.fontSize = '1.05rem';
 		root.querySelector('#u-ov-sys-sub').textContent = sysSub;
 
 		this.update(info);
+		this.updateVoip();
+		poll.add(L.bind(function() { if (!document.hidden) return this.updateVoip(); }, this), 10);
 
 		poll.add(function() {
 			if (document.hidden) return;   /* nothing polled from background tabs */
@@ -378,6 +392,47 @@ return view.extend({
 			.then(function(d) { self._ifaces = d[0]; self.updateIfaces(d[0]); self.updateWifi(d[1]); self.updateClients(d[2], d[3], d[0], d[1]); self.updateThroughput(d[3], d[0]); });
 
 		return root;
+	},
+
+	/* fork: fill the VoIP card from luci.sipgw status */
+	updateVoip: function() {
+		var root = this.root;
+		return Promise.all([ L.resolveDefault(callSip(), null), L.resolveDefault(uci.load('sipgw'), null) ]).then(function(r) {
+			var st = r[0], card = root.querySelector('#u-ov-voip-card'), box = root.querySelector('#u-ov-voip');
+			if (!st || !card) return;
+			card.hidden = false;
+			var dot = function(ok, warn) { return E('span', { 'style': 'display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:' + (ok ? '#2fb565' : warn ? '#e0a100' : '#c3c9d2') }); };
+			var row = function(ok, name, val, warn) {
+				return E('div', { 'style': 'display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--u-border,#eef0f3);font-size:13px' }, [
+					E('span', [ dot(ok, warn), name ]), E('span', { 'style': 'color:var(--u-text-3,#6b7686);text-align:right' }, [ val ]) ]);
+			};
+			if (uci.get('sipgw', 'general', 'enabled') == '0')
+				return box.replaceChildren(E('div', { 'class': 'u-card-sub' }, [ _('VoIP is switched off') ]));
+			if (!st.running)
+				return box.replaceChildren(E('div', { 'class': 'u-card-sub' }, [ dot(false, true), _('PBX not running') ]));
+			var rows = [];
+			(st.registrations || []).forEach(function(g) {
+				var ok = /^Registered/.test(g.status || '');
+				rows.push(row(ok, uci.get('sipgw', g.name, 'label') || g.name, ok ? _('registered') : (g.status || _('offline')).toLowerCase(), !ok));
+			});
+			if (st.sim && st.sim.operator)
+				rows.push(row(!!st.sim.voice, 'SIM · ' + st.sim.operator, st.sim.voice ? _('voice') : _('data only')));
+			var online = {};
+			(st.contacts || []).forEach(function(c) { if (/Avail|Reachable|Unknown/.test(c.status || '')) online[c.aor] = c; });
+			uci.sections('sipgw', 'phone').forEach(function(ph) {
+				if (!ph.ext || ph.enabled == '0') return;
+				var c = online[ph.ext];
+				rows.push(row(!!c, (ph.name || _('Phone')) + ' · ' + ph.ext, c ? (c.rtt ? Math.round(+c.rtt) + ' ms' : _('online')) : _('offline')));
+			});
+			if (st.fxs && st.fxs.installed) {
+				var fs_ = st.fxs.state || (st.fxs.running ? 'idle' : 'off');
+				var fname = { idle: _('ready'), ringing: _('ringing'), offhook: _('handset lifted'), dialing: _('dialling'), talk: _('in a call') }[fs_] || fs_;
+				rows.push(row(st.fxs.running, (uci.get('sipgw', 'fxs', 'name') || _('Analog phone')) + ' · ' + (uci.get('sipgw', 'fxs', 'ext') || ''), fname));
+			}
+			rows.push(E('div', { 'style': 'margin-top:8px;font-size:13px;font-weight:600' }, [
+				st.calls ? _('%d active call(s)').format(st.calls) : _('No active calls') ]));
+			box.replaceChildren.apply(box, rows);
+		});
 	},
 
 	update: function(info) {

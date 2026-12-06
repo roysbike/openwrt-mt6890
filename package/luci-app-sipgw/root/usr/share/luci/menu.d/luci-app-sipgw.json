@@ -1,6 +1,6 @@
 {
   "admin/mobile/telephony": {
-    "title": "Telephony",
+    "title": "VoIP",
     "order": 30,
     "action": {
       "type": "alias",
