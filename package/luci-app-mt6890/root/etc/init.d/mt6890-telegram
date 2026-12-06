@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+# Telegram notifications: SMS, missed calls, voicemail (fork addition).
+START=99
+USE_PROCD=1
+
+start_service() {
+	config_load mt6890-telegram
+	local enabled token chat interval
+	config_get_bool enabled main enabled 0
+	config_get token main token
+	config_get chat main chat_id
+	config_get interval main interval 30
+	[ "$enabled" = 1 ] && [ -n "$token" ] && [ -n "$chat" ] || return 0
+	case "$interval" in ''|*[!0-9]*) interval=30 ;; esac
+	[ "$interval" -lt 10 ] && interval=10
+	procd_open_instance
+	procd_set_param command /bin/sh -c "while :; do ucode /usr/libexec/mt6890-telegram/tg.uc run >/dev/null 2>&1; sleep $interval; done"
+	procd_set_param respawn
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger mt6890-telegram
+}

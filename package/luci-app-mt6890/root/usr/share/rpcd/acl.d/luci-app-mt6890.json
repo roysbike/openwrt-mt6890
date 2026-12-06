@@ -217,5 +217,29 @@
 				"firewall"
 			]
 		}
+	},
+	"luci-app-mt6890-telegram": {
+		"description": "Grant access to Telegram notifications",
+		"read": {
+			"ubus": {
+				"luci.telegram": [
+					"chats"
+				]
+			},
+			"uci": [
+				"mt6890-telegram"
+			]
+		},
+		"write": {
+			"ubus": {
+				"luci.telegram": [
+					"test",
+					"run"
+				]
+			},
+			"uci": [
+				"mt6890-telegram"
+			]
+		}
 	}
 }

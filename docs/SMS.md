@@ -17,3 +17,17 @@ scripts/import-stock.sh <stock-rootfs> <dest-root> sms
 The libraries stay in that private directory and are only used through `LD_LIBRARY_PATH` when the
 tool runs, so the system's newer libubus/libuci are never shadowed. `<dest-root>` is `/` on the router
 (copy the tree over) or the `files/` overlay of the build tree.
+
+## Telegram
+
+**5G & VoIP → Telegram** (`/etc/config/mt6890-telegram`, service `mt6890-telegram`,
+`/usr/libexec/mt6890-telegram/tg.uc`). The router polls every 15 s – 5 min and sends to your own bot:
+new SMS (decoded on the router, long messages joined, optionally deleted from the SIM afterwards),
+missed calls from the VoIP providers (Asterisk CDR) and new voicemail. Only outbound HTTPS to
+api.telegram.org, so it works behind carrier NAT. The first pass only records what already exists.
+
+Setup: @BotFather → /newbot → paste the token → Save & Apply → press Start in the bot →
+*Find my chat* → Save & Apply → *Send a test message*.
+
+CLI checks: `ucode /usr/libexec/mt6890-telegram/tg.uc decode` (stored SMS, decoded) and
+`... pdu <hex>` (one PDU).

@@ -484,6 +484,13 @@ cat > "$C" <<EOF
 enable=yes
 unanswered=yes
 congestion=yes
+
+; cdr_csv declines to load without this section (no call history)
+[csv]
+usegmtime=no
+loguniqueid=no
+loguserfield=no
+accountlogs=no
 EOF
 
 # --- voicemail.conf + spool on flash -----------------------------------------

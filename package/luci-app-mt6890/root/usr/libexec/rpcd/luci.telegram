@@ -1,0 +1,13 @@
+#!/bin/sh
+# rpcd exec plugin: Telegram notifications (fork addition).
+#   test    send a test message with the saved token / chat
+#   chats   chats that wrote to the bot, to pick the chat id
+#   run     one forwarding pass now
+case "$1" in
+list) echo '{"test":{},"chats":{},"run":{}}' ;;
+call)
+	case "$2" in
+	test|chats|run) timeout 40 ucode /usr/libexec/mt6890-telegram/tg.uc "$2" 2>/dev/null || echo '{"ok":false,"error":"failed"}' ;;
+	*) echo '{"error":"unknown method"}' ;;
+	esac ;;
+esac
