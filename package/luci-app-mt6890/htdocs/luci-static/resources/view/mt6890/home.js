@@ -272,12 +272,12 @@ return view.extend({
 
 	renderMobile: function() {
 		var c = this.cell;
-		if (!c) return this.card(_('Mobile network'), 'admin/status/cellular', E('p', { 'class': 'cpeh-muted' }, [ _('Reading the modem…') ]));
+		if (!c) return this.card(_('Mobile network'), 'admin/mobile/cellular', E('p', { 'class': 'cpeh-muted' }, [ _('Reading the modem…') ]));
 		var s = c.signal || {}, lvl = signalLevel(s.rsrp);
 		var sim = c.sim == 'COMPLETE_READY' ? pill(_('ready'), 'ok') : pill(c.sim || _('unknown'), 'err');
 		var reg = c.registration == 'HOME' ? pill(_('home network'), 'ok') :
 			(c.registration == 'ROAMING' ? pill(_('roaming'), 'warn') : pill(c.registration || _('not registered'), 'err'));
-		return this.card(_('Mobile network'), 'admin/status/cellular', kv([
+		return this.card(_('Mobile network'), 'admin/mobile/cellular', kv([
 			[ _('SIM card'), sim ],
 			[ _('Operator'), E('span', [ OPERATORS[c.operator_plmn] || c.operator_plmn || '-', ' ', reg ]) ],
 			[ _('Network'), netName(c.act) + (c.rat_mode ? ' (' + _('allowed') + ': ' + c.rat_mode + ')' : '') ],
@@ -311,9 +311,9 @@ return view.extend({
 		if (!uci.get('sipgw', 'general')) return null;
 		var st = d.sip;
 		if (uci.get('sipgw', 'general', 'enabled') == '0')
-			return this.card(_('Telephony'), 'admin/services/sipgw', E('p', [ pill(_('switched off')) ]));
+			return this.card(_('Telephony'), 'admin/mobile/telephony', E('p', [ pill(_('switched off')) ]));
 		if (!st || !st.running)
-			return this.card(_('Telephony'), 'admin/services/sipgw', E('p', [ pill(_('PBX not running'), 'err') ]));
+			return this.card(_('Telephony'), 'admin/mobile/telephony', E('p', [ pill(_('PBX not running'), 'err') ]));
 
 		var prov = uci.sections('sipgw', 'trunk').map(function(t) {
 			var r = (st.registrations || []).filter(function(x) { return x.name == t['.name']; })[0];
@@ -330,7 +330,7 @@ return view.extend({
 			return E('div', [ E('span', { 'class': 'cpeh-dot' + (on ? ' on' : '') }), E('strong', [ p.ext ]), ' ', p.name || '' ]);
 		});
 
-		return this.card(_('Telephony'), 'admin/services/sipgw', kv([
+		return this.card(_('Telephony'), 'admin/mobile/telephony', kv([
 			[ _('Providers'), E('div', prov.length ? prov : [ '-' ]) ],
 			[ _('Phones'), E('div', phones.length ? phones : [ '-' ]) ],
 			[ _('Analog phone'), fx && fx.enabled == '1' ? pill(_('on')) : pill(_('off')) ],

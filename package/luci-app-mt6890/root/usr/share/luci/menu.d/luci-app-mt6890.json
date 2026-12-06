@@ -12,9 +12,21 @@
 			]
 		}
 	},
-	"admin/status/cellular": {
-		"title": "Cellular",
-		"order": 25,
+	"admin/mobile": {
+		"title": "5G & Telephony",
+		"order": 7,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890"
+			]
+		}
+	},
+	"admin/mobile/cellular": {
+		"title": "Mobile network",
+		"order": 10,
 		"action": {
 			"type": "view",
 			"path": "mt6890/status"
@@ -22,6 +34,19 @@
 		"depends": {
 			"acl": [
 				"luci-app-mt6890"
+			]
+		}
+	},
+	"admin/mobile/sms": {
+		"title": "SMS",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "mt6890/sms"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-sms"
 			]
 		}
 	},
@@ -39,19 +64,6 @@
 			"uci": {
 				"ethwan": true
 			}
-		}
-	},
-	"admin/services/sms": {
-		"title": "SMS",
-		"order": 30,
-		"action": {
-			"type": "view",
-			"path": "mt6890/sms"
-		},
-		"depends": {
-			"acl": [
-				"luci-app-mt6890-sms"
-			]
 		}
 	},
 	"admin/network/qos": {

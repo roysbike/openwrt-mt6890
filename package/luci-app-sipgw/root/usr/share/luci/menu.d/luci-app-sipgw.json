@@ -1,37 +1,37 @@
 {
-  "admin/services/sipgw": {
+  "admin/mobile/telephony": {
     "title": "Telephony",
-    "order": 60,
+    "order": 30,
     "action": {
       "type": "alias",
-      "path": "admin/services/sipgw/overview"
+      "path": "admin/mobile/telephony/overview"
     },
     "depends": {
       "acl": [ "luci-app-sipgw" ],
       "uci": { "sipgw": true }
     }
   },
-  "admin/services/sipgw/overview": {
+  "admin/mobile/telephony/overview": {
     "title": "Overview",
     "order": 10,
     "action": { "type": "view", "path": "sipgw/overview" }
   },
-  "admin/services/sipgw/providers": {
+  "admin/mobile/telephony/providers": {
     "title": "Providers",
     "order": 20,
     "action": { "type": "view", "path": "sipgw/providers" }
   },
-  "admin/services/sipgw/phones": {
+  "admin/mobile/telephony/phones": {
     "title": "Phones",
     "order": 30,
     "action": { "type": "view", "path": "sipgw/phones" }
   },
-  "admin/services/sipgw/calls": {
+  "admin/mobile/telephony/calls": {
     "title": "Call routing",
     "order": 40,
     "action": { "type": "view", "path": "sipgw/calls" }
   },
-  "admin/services/sipgw/settings": {
+  "admin/mobile/telephony/settings": {
     "title": "Settings",
     "order": 50,
     "action": { "type": "view", "path": "sipgw/settings" }

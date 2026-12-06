@@ -25,6 +25,7 @@ return baseclass.extend({
 		logout:    '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
 		'uniwrt-netmap': '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4.5M12 12l-5.4 4.8M12 12l5.4 4.8"/>',
 		uniwrt:    '<polyline points="3 9 9 9 9 3"/><polyline points="21 15 15 15 15 21"/><line x1="9" y1="9" x2="3" y2="3"/><line x1="21" y1="21" x2="15" y2="15"/>',
+		mobile:    '<circle cx="12" cy="9" r="2"/><path d="M12 11v10M8.5 21h7M8 5a5.6 5.6 0 000 8M16 5a5.6 5.6 0 010 8M5 2.5a9.6 9.6 0 000 13M19 2.5a9.6 9.6 0 010 13"/>',
 		_default:  '<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16" x2="12.01" y2="16"/>'
 	},
 

@@ -668,8 +668,8 @@ check "G8: js polls every 10 s" eval "grep -q 'poll.add' '$G8J' && grep -q '}, 1
 check "G8: js uses L.resolveDefault(rpc.declare)" \
 	eval "grep -q 'rpc.declare' '$G8J' && grep -q 'L.resolveDefault' '$G8J' && grep -q \"object: 'luci.mt6890'\" '$G8J'"
 check "G8: js has Modem and Bearer sections" eval "grep -q \"_('Modem')\" '$G8J' && grep -q \"_('Bearer')\" '$G8J'"
-check "G8: menu path admin/status/cellular view mt6890/status" \
-	eval "grep -q '\"admin/status/cellular\"' '$G8M' && grep -q '\"path\": \"mt6890/status\"' '$G8M'"
+check "G8: menu path admin/mobile/cellular view mt6890/status" \
+	eval "grep -q '\"admin/mobile/cellular\"' '$G8M' && grep -q '\"path\": \"mt6890/status\"' '$G8M'"
 check "G8: acl grants luci.mt6890 status" \
 	eval "tr -d ' \n' < '$G8A' | grep -q '\"luci-app-mt6890\":{.*\"read\":{\"ubus\":{\"luci.mt6890\":\[\"status\"\]'"
 if command -v node >/dev/null 2>&1; then

@@ -42,10 +42,10 @@ const GROUPS = [
 		[ 'admin/status/channel_analysis', _('Channel analysis') ]
 	] },
 	{ id: 'mobile', title: _('Mobile'), pages: [
-		[ 'admin/status/cellular', _('Mobile network') ],
-		[ 'admin/services/sms', _('SMS') ]
+		[ 'admin/mobile/cellular', _('Mobile network') ],
+		[ 'admin/mobile/sms', _('SMS') ]
 	] },
-	{ id: 'phone', title: _('Telephony'), pages: 'admin/services/sipgw' }
+	{ id: 'phone', title: _('Telephony'), pages: 'admin/mobile/telephony' }
 ];
 
 function svgIcon(name) {
@@ -123,7 +123,7 @@ return baseclass.extend({
 			}
 		}));
 
-		/* the bare parent of a children group (admin/services/sipgw) = its first page */
+		/* the bare parent of a children group (admin/mobile/telephony) = its first page */
 		if (!group)
 			groups.forEach(g => {
 				if (typeof g.pages == 'string' && path == g.pages) {
