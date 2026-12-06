@@ -1,5 +1,6 @@
 #!/bin/sh /etc/rc.common
 # Selective VPN routing (fork addition): apply at boot, weekly list refresh,
+# domain names re-resolved every 30 min,
 # re-apply after a firewall reload (fw3 include).
 START=99
 USE_PROCD=1
@@ -7,6 +8,8 @@ USE_PROCD=1
 start_service() {
 	grep -q "mt6890-vpnroute update" /etc/crontabs/root 2>/dev/null ||
 		echo '40 3 * * 0 /usr/sbin/mt6890-vpnroute update' >> /etc/crontabs/root
+	grep -q "mt6890-vpnroute resolve" /etc/crontabs/root 2>/dev/null ||
+		echo '*/30 * * * * /usr/sbin/mt6890-vpnroute resolve' >> /etc/crontabs/root
 	if ! uci -q get firewall.mt6890_vpnroute >/dev/null; then
 		uci -q batch <<-EOI
 			set firewall.mt6890_vpnroute=include

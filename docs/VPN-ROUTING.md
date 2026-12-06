@@ -1,56 +1,77 @@
-# VPN routing: only chosen apps through a VPN
+# VPN routing: chosen services through chosen VPNs
 
-Network → **VPN routing** sends the traffic of selected services (Telegram,
-WhatsApp/Meta, X, Zoom, Google/YouTube, or your own list) through a VPN, while
-everything else keeps using 5G directly.
+Network → **VPN routing** sends selected services through VPNs, each group
+through its own VPN. Everything else keeps using 5G directly. Example from the
+UAE:
+
+| Group | Sent via | Why |
+|---|---|---|
+| All Russian IP addresses + Russian sites closed to foreign visitors | VPN "Russia" (server in RU) | Gosuslugi, banks, and RU sites that block foreign IPs |
+| Telegram, WhatsApp (Meta) | VPN "Calls and messengers" (server where calls work) | voice calls are blocked in the UAE |
+| everything else | direct over 5G | fastest |
+
+## Ready-made groups and where they come from
+
+| Group | Source (refreshed every Sunday 03:40) |
+|---|---|
+| All Russian IP addresses (~8.7k networks) | [ipverse/rir-ip](https://github.com/ipverse/rir-ip): RIR delegation data, updated daily |
+| Russian sites closed to foreign visitors | [itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains) `Russia/outside-raw.lst` |
+| Telegram | itdoginfo `Subnets/IPv4/telegram.lst` + ASNs AS62041 AS62014 AS59930 AS44907 AS211157 (RIPEstat, as on bgp.he.net) |
+| WhatsApp / Instagram / Facebook | itdoginfo `Subnets/IPv4/meta.lst` + AS32934 |
+| Discord, Google Meet, X | itdoginfo `Subnets/IPv4/*.lst` |
+| Zoom, Google/YouTube | ASNs via RIPEstat |
+| TikTok | itdoginfo `Services/tiktok.lst` (domain names) |
+| My list | your own ASNs, networks and domain names |
+
+Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
 
 ## How it works
 
-- Services are recognised by their networks: the IPv4 prefixes announced by
-  their ASNs (the same data bgp.he.net shows under *Prefixes*), downloaded
-  from RIPEstat and refreshed every Sunday 03:40 (`/etc/mt6890-vpnroute/*.lst`).
-- `mt6890-vpnroute apply` puts them in ipset `vpnroute_v4`. Packets from the LAN to
-  those networks get fwmark `0x10000`, and `ip rule prio 1500` sends that mark to
-  table 200. Table 200 has a default route via the VPN device, plus MASQUERADE
-  and forward accept rules for it.
-- If the VPN is down, table 200 is empty and traffic goes direct. With the kill
-  switch on, it is `unreachable` instead.
-- Re-applied on VPN up/down (hotplug), on firewall reload (fw3 include), and at boot.
-- Only IPv4: the LAN has no routed IPv6.
+- `/usr/sbin/mt6890-vpnroute update` downloads the lists to `/etc/mt6890-vpnroute/<service>.lst`
+  (networks) and `.dom` (names), keeping the old list if a download fails.
+  `apply` builds three ipsets per VPN:
+  - `vr_n_<vpn>`: networks of specific services;
+  - `vr_d_<vpn>`: addresses of listed names, re-resolved every 30 min, 2 h
+    timeout;
+  - `vr_b_<vpn>`: broad groups such as a whole country.
+- VPN number *n* (config order) owns fwmark `n<<16` under mask `0xf0000`,
+  routing table `200+n`, and `ip rule` priority `1500+n`.
+  - LAN packets get the mark of the **first** matching set, in the order
+    specific → names → broad, so Telegram keeps its own VPN even if a country
+    list contains its networks.
+  - Each table has a default route via the VPN device, plus MASQUERADE and
+    forward accept rules.
+- If a VPN is down, its table is empty and its services go direct, or are
+  `unreachable` with the kill switch on.
+- It re-applies on VPN up/down (hotplug for tun*/wg*), on firewall reload
+  (fw3 include), and at boot. Runs are serialised with flock.
+- OpenVPN configs are pasted per VPN and become `/etc/openvpn/vr_<vpn>.ovpn`
+  on that VPN's `tunNN` device.
+  - Options that run scripts, write files or redirect all traffic are removed.
+  - `route-nopull` is added, so a VPN never becomes the default route.
+- WireGuard or any other tunnel works too: set the VPN's device to `wg0`, `tun0`,
+  etc.
 
-## Example: Telegram calls through a VPN
+## Limits
 
-1. Get an OpenVPN config (`.ovpn`) from any VPN provider, for a server where
-   Telegram works.
-2. Network → VPN routing → *Add an OpenVPN config*: choose the file, enter the
-   login/password if the provider gave one, then **Save connection**.
-   - The router strips options that run scripts or redirect all traffic.
-   - It adds `dev tun9` and `route-nopull`, so the VPN never becomes the default
-     route.
-3. Under *Routing*, tick **Use the VPN for the services below** and
-   **Telegram (chats and calls)**, then **Save & Apply**. The lists are
-   downloaded a few seconds later.
-4. The status box shows *Routing through VPN*, the number of networks, and the
-   packets routed so far.
-
-Telegram ASNs used: AS62041, AS62014, AS59930, AS44907, AS211157.
-
-## Own list / CLI
-
-```
-uci add_list mt6890-vpnroute.custom.asn='AS12345'
-uci add_list mt6890-vpnroute.custom.prefix='203.0.113.0/24'
-uci set mt6890-vpnroute.custom.enabled=1
-uci set mt6890-vpnroute.main.enabled=1
-uci commit mt6890-vpnroute
-mt6890-vpnroute update          # fetch lists, then apply
-mt6890-vpnroute status          # JSON
-```
-
-WireGuard or any other tunnel works too: set `mt6890-vpnroute.main.device` to its
-device (`wg0`, `tun0`) or netifd interface name.
-
-Limits:
-- Services that sit on shared CDNs (Cloudflare, Akamai) are not covered by their
-  own ASN.
+- IPv4 only: the LAN has no routed IPv6.
+- Domain-name groups are resolved by the router, so subdomains that are not
+  listed are not covered.
+  - dnsmasq-based ipsets are not possible here: OpenWrt 24.10's `dnsmasq-full`
+    has only nftset, and this 4.19 vendor kernel uses iptables.
+  - Devices that use their own encrypted DNS still match by IP, because they
+    reach the same addresses.
+- Services hosted on shared CDNs are only partly covered by their own ASN/list.
 - Google/YouTube is large (thousands of networks).
+
+## CLI
+
+```
+uci set mt6890-vpnroute.main.enabled=1
+uci set mt6890-vpnroute.telegram.enabled=1
+uci set mt6890-vpnroute.telegram.tunnel=calls
+uci add_list mt6890-vpnroute.custom.domain='example.ru'
+uci commit mt6890-vpnroute
+mt6890-vpnroute update     # download, then apply
+mt6890-vpnroute status     # JSON
+```

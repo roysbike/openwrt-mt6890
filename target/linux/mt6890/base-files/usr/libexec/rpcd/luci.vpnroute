@@ -1,70 +1,74 @@
 #!/bin/sh
 # rpcd: Network > VPN routing (fork addition)
-#   status                 engine state + per-service list sizes + OpenVPN state
-#   update                 refresh prefix lists now (background)
-#   ovpn_save {config,user,pass}  store a pasted .ovpn (unsafe options removed)
-#   ovpn_remove            stop and delete the OpenVPN connection
+#   status                                  tunnels, services, OpenVPN state
+#   update                                  refresh the lists now (background)
+#   ovpn_save {tunnel,config,user,pass}     store a pasted .ovpn for a tunnel
+#   ovpn_remove {tunnel}                    stop and delete that connection
 . /usr/share/libubox/jshn.sh
-OV=/etc/openvpn/vpnroute
+
+ok_id() { echo "$1" | grep -qE '^[a-z0-9_]{1,12}$'; }
 
 ovpn_save() {
-	local in cfg user pass
+	local in t cfg user pass dev f a
 	in="$(cat)"
 	json_load "$in" 2>/dev/null || { echo '{"ok":false,"error":"bad input"}'; return; }
-	json_get_var cfg config; json_get_var user user; json_get_var pass pass
+	json_get_var t tunnel; json_get_var cfg config; json_get_var user user; json_get_var pass pass
+	ok_id "$t" || { echo '{"ok":false,"error":"bad tunnel"}'; return; }
+	dev="$(uci -q get mt6890-vpnroute."$t".device)"
+	echo "$dev" | grep -qE '^tun[0-9]{1,3}$' || { echo '{"ok":false,"error":"set a tunN device for this VPN first"}'; return; }
 	case "$cfg" in *remote*) ;; *) echo '{"ok":false,"error":"this does not look like an OpenVPN client config (no remote line)"}'; return ;; esac
+	f="/etc/openvpn/vr_${t:?}"
 	mkdir -p /etc/openvpn
-	# drop options that run programs or would take over routing/device naming
+	# drop options that run programs, write files or take over routing / naming
 	printf '%s\n' "$cfg" | tr -d '\r' | awk '
-		BEGIN { IGNORECASE = 1 }
-		/^[ \t]*<[a-z-]+>/ { inblk = 1 } inblk { print; if ($0 ~ /^[ \t]*<\/[a-z-]+>/) inblk = 0; next }
+		/^[ \t]*<[a-z-]+>/ { inblk = 1 }
+		inblk { print; if ($0 ~ /^[ \t]*<\/[a-z-]+>/) inblk = 0; next }
 		{ w = tolower($1) }
-		w ~ /^(up|down|route-up|route-pre-down|ipchange|learn-address|tls-verify|auth-user-pass-verify|client-connect|client-disconnect|script-security|plugin|setenv|setenv-safe|dev|dev-type|dev-node|redirect-gateway|route-nopull|auth-user-pass|log|log-append|status|writepid|daemon|cd|chroot|user|group|management.*|config)$/ { next }
-		{ print }' > "$OV.ovpn.tmp"
+		w ~ /^(up|down|route-up|route-pre-down|ipchange|learn-address|tls-verify|auth-user-pass-verify|client-connect|client-disconnect|script-security|plugin|setenv|setenv-safe|dev|dev-type|dev-node|redirect-gateway|route-nopull|auth-user-pass|log|log-append|status|writepid|daemon|cd|chroot|user|group|management|management-hold|management-query-passwords|config|tmp-dir)$/ { next }
+		{ print }' > "$f.ovpn.tmp"
 	{
 		echo
 		echo "# --- added by the router (VPN routing): own device, no default route"
-		echo "dev tun9"
+		echo "dev $dev"
 		echo "dev-type tun"
 		echo "route-nopull"
 		echo "pull-filter ignore \"dhcp-option\""
 		echo "connect-retry 10 120"
-		[ -n "$user" ] && echo "auth-user-pass $OV.auth"
-	} >> "$OV.ovpn.tmp"
-	mv -f "$OV.ovpn.tmp" "$OV.ovpn"; chmod 600 "$OV.ovpn"
-	if [ -n "$user" ]; then printf '%s\n%s\n' "$user" "$pass" > "$OV.auth"; chmod 600 "$OV.auth"; else rm -f "$OV.auth"; fi
+		[ -n "$user" ] && echo "auth-user-pass $f.auth"
+	} >> "$f.ovpn.tmp"
+	mv -f "$f.ovpn.tmp" "$f.ovpn"; chmod 600 "$f.ovpn"
+	if [ -n "$user" ]; then printf '%s\n%s\n' "$user" "$pass" > "$f.auth"; chmod 600 "$f.auth"; else rm -f "$f.auth"; fi
 	uci -q batch <<-EOI
-		set openvpn.vpnroute=openvpn
-		set openvpn.vpnroute.enabled=1
-		set openvpn.vpnroute.config=$OV.ovpn
+		set openvpn.vr_$t=openvpn
+		set openvpn.vr_$t.enabled=1
+		set openvpn.vr_$t.config=$f.ovpn
 		commit openvpn
-		set mt6890-vpnroute.main.device=tun9
-		commit mt6890-vpnroute
 	EOI
-	/etc/init.d/openvpn restart vpnroute >/dev/null 2>&1 || /etc/init.d/openvpn restart >/dev/null 2>&1
+	/etc/init.d/openvpn restart "vr_$t" >/dev/null 2>&1 || /etc/init.d/openvpn restart >/dev/null 2>&1
+	echo '{"ok":true}'
+}
+
+ovpn_remove() {
+	local in t f
+	in="$(cat)"; json_load "$in" 2>/dev/null; json_get_var t tunnel
+	ok_id "$t" || { echo '{"ok":false,"error":"bad tunnel"}'; return; }
+	f="/etc/openvpn/vr_${t:?}"
+	uci -q delete "openvpn.vr_$t"; uci -q commit openvpn
+	pkill -f "openvpn.*vr_$t\.ovpn" 2>/dev/null
+	/etc/init.d/openvpn reload >/dev/null 2>&1
+	rm -f "$f.ovpn" "$f.auth"
 	echo '{"ok":true}'
 }
 
 case "$1" in
-list) echo '{"status":{},"update":{},"ovpn_save":{"config":"str","user":"str","pass":"str"},"ovpn_remove":{}}' ;;
+list) echo '{"status":{},"update":{},"ovpn_save":{"tunnel":"str","config":"str","user":"str","pass":"str"},"ovpn_remove":{"tunnel":"str"}}' ;;
 call)
 	case "$2" in
-	status)
-		s="$(/usr/sbin/mt6890-vpnroute status)"
-		json_load "$s"
-		json_add_boolean ovpn_configured "$([ -s $OV.ovpn ] && echo 1 || echo 0)"
-		json_add_boolean ovpn_running "$(pgrep -f "openvpn.*vpnroute" >/dev/null && echo 1 || echo 0)"
-		json_add_string ovpn_remote "$(awk 'tolower($1)=="remote" {print $2 ($3 ? ":" $3 : ""); exit}' $OV.ovpn 2>/dev/null)"
-		json_add_string ovpn_log "$(logread 2>/dev/null | grep -i 'openvpn(vpnroute)' | tail -n 3 | sed 's/^.*openvpn(vpnroute)\[[0-9]*\]: //')"
-		json_dump ;;
+	status) /usr/sbin/mt6890-vpnroute status ;;
 	# a few seconds late: called right before a LuCI apply commits the config
 	update) ( sleep 6; /usr/sbin/mt6890-vpnroute update ) >/dev/null 2>&1 </dev/null & echo '{"ok":true}' ;;
 	ovpn_save) ovpn_save ;;
-	ovpn_remove)
-		uci -q delete openvpn.vpnroute; uci -q commit openvpn
-		/etc/init.d/openvpn reload >/dev/null 2>&1
-		pkill -f "openvpn.*vpnroute" 2>/dev/null
-		rm -f $OV.ovpn $OV.auth
-		echo '{"ok":true}' ;;
+	ovpn_remove) ovpn_remove ;;
+	*) echo '{"error":"unknown method"}' ;;
 	esac ;;
 esac
