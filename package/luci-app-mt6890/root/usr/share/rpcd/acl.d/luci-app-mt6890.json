@@ -91,6 +91,7 @@
 		"read": {
 			"ubus": {
 				"luci.mt6890": [
+					"dpi",
 					"qos"
 				],
 				"luci-rpc": [

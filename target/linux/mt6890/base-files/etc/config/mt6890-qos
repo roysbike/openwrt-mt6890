@@ -8,6 +8,10 @@
 #   interactive_tcp TCP ports marked AF42 -> priority class
 #   bulk_mb         TCP connections with more than this many MB upstream
 #                   are marked CS1 -> background class (0 = off)
+#   prio_cat/bg_cat DPI categories (netifyd tags: voip, games,
+#                   file-sharing …) whose flows go to priority / background
+#   prio_app/bg_app DPI applications (netify.zoom, netify.steam …); an
+#                   application setting wins over its category
 # config device: per-device class by MAC, option class priority|background
 config qos 'main'
 	option enabled '1'
@@ -21,3 +25,8 @@ config qos 'main'
 	list voice_app 'teams'
 	list interactive_tcp '22'
 	list interactive_tcp '5061'
+	list prio_cat 'voip'
+	list prio_cat 'games'
+	list prio_cat 'remote-desktop'
+	list bg_cat 'file-sharing'
+	list bg_cat 'os-software-updates'

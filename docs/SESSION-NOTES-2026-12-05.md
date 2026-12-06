@@ -220,3 +220,24 @@ LAN1 = switch port 0 (`eth0.1`), LAN2/WAN = switch port 1 (`eth0.2`),
 live link/speed from `swconfig` (rpc `luci.mt6890 ports`). The cable
 connection type (DHCP / static / PPPoE) is edited in place and stored in
 `network.ethwan`; `mt6890-ethwan` keeps a proto the user chose.
+
+## 14. Traffic classes by application (UniFi-style traffic rules)
+
+Traffic classes → **Applications**: every netifyd category (Calls, Games,
+Streaming, Updates, File sharing …) is set to Priority / Normal /
+Background; single applications can override their category
+(`prio_app` / `bg_app`, e.g. `netify.zoom`). Defaults: voip, games,
+remote-desktop → priority; file-sharing, os-software-updates → background.
+
+- `agg.uc` re-reads `/etc/config/mt6890-qos` every minute; when the agent
+  names a flow whose app/category has a class, it adds the remote
+  `ip,proto:port` to ipset `mt6890_app_hi` / `mt6890_app_lo`
+  (hash:ip,port, 30 min timeout).
+- `mt6890-qos` matches the sets (dst,dst outgoing, src,src replies) on
+  packets still at DSCP 0 → AF42 (priority) or CS1 (background); explicit
+  port/voice rules come first, device rules after.
+- DNS/NTP/mDNS servers are never classed: netifyd names a DNS flow after
+  the domain looked up (DNS to 8.8.8.8 showed up as "updates").
+- Limits: the first packets of a flow go before it is named; a class set
+  by ip:port also covers other services on the same CDN address; only
+  upload is shaped (modem RX bypasses IFB), as for all classes.

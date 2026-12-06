@@ -23,7 +23,47 @@ let st = json(fs.readfile(OUT) || fs.readfile(SAVED) || 'null');
 if (type(st) != 'object' || st.v != 1)
 	st = { v: 1, days: {}, series: {}, meta: {}, clients: {} };
 
-let flows = {}, lastWrite = 0, routerMacs = {};
+let flows = {}, lastWrite = 0;
+
+/* Traffic classes by application / category: flows the agent names are
+   added to the ipsets that /etc/init.d/mt6890-qos matches (remote
+   ip,proto:port, 30 min timeout). Config re-read every minute. */
+const QOS_CFG = '/etc/config/mt6890-qos';
+let cls = { app: {}, cat: {} }, clsMtime = -1, clsChecked = 0, setCache = {}, setCacheN = 0;
+
+function loadClasses(now) {
+	clsChecked = now;
+	let st = fs.stat(QOS_CFG);
+	if (!st || st.mtime == clsMtime) return;
+	clsMtime = st.mtime;
+	cls = { app: {}, cat: {} };
+	setCache = {};
+	let cur = null;
+	for (let l in split(fs.readfile(QOS_CFG) || '', '\n')) {
+		let m = match(l, /^\s*config\s+(\S+)\s*'?([^'\s]*)/);
+		if (m) { cur = (m[1] == 'qos' && m[2] == 'main'); continue; }
+		m = cur && match(l, /^\s*list\s+(prio|bg)_(app|cat)\s+'([^']+)'/);
+		if (m) cls[m[2]][m[3]] = (m[1] == 'prio') ? 'mt6890_app_hi' : 'mt6890_app_lo';
+	}
+}
+
+function classify(f, app, cat, now) {
+	if (now - clsChecked >= 60) loadClasses(now);
+	let set = cls.app[app] || cls.cat[cat];
+	if (!set || f.ip_version != 4) return;
+	let ip = f.other_ip, port = f.other_port;
+	let proto = { '6': 'tcp', '17': 'udp' }[f.ip_protocol];
+	if (!proto || !match(ip, /^[0-9.]+$/) || !(port > 0)) return;
+	/* name lookups and clock sync carry the name of what is looked up
+	   (DNS to 8.8.8.8 "is" Apple updates): never class those servers */
+	if (port == 53 || port == 853 || port == 123 || port == 5353 ||
+	    f.detected_protocol_name == 'DNS' || f.detected_protocol_name == 'NTP') return;
+	let key = sprintf('%s,%s:%d', ip, proto, port);
+	if (setCache[key] == set && now - (setCache[key + '#'] || 0) < 600) return;
+	if (++setCacheN > 20000) { setCache = {}; setCacheN = 0; }
+	setCache[key] = set; setCache[key + '#'] = now;
+	system([ 'ipset', '-exist', '-q', 'add', set, key, 'timeout', '1800' ]);
+}
 
 function day(t) {
 	let lt = localtime(t);
@@ -82,6 +122,7 @@ while ((line = fs.stdin.read('line')) != null && length(line)) {
 		if (!fl) fl = flows[f.digest] = { lb: 0, ob: 0 };
 		fl.mac = uc(f.local_mac); fl.ip = f.local_ip; fl.app = k[0]; fl.cat = k[1];
 		st.meta[k[0]] = k[1];
+		classify(f, k[0], k[1], now);
 	}
 	else if ((m.type == 'flow_stats' || m.type == 'flow_purge') && f && flows[f.digest]) {
 		account(flows[f.digest], f.local_bytes || 0, f.other_bytes || 0, now);

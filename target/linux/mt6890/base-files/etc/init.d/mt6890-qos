@@ -13,6 +13,10 @@ USE_PROCD=1
 
 C=MT6890_QOS
 HNAT=/proc/hnat/hnat_setting
+# remote ip,proto:port of flows the DPI (netifyd + mt6890-dpi) put in a
+# class by application or category (Traffic classes > Applications)
+SET_HI=mt6890_app_hi
+SET_LO=mt6890_app_lo
 
 rules_del() {
 	iptables -t mangle -D FORWARD -j $C 2>/dev/null
@@ -58,6 +62,13 @@ rules_add() {
 		add -p tcp --dport "$p" -j DSCP --set-dscp-class AF42
 		add -p tcp --sport "$p" -j DSCP --set-dscp-class AF42
 	done
+	for p in $SET_HI $SET_LO; do
+		ipset -exist create $p hash:ip,port family inet timeout 1800 maxelem 16384
+	done
+	add -m dscp --dscp 0 -m set --match-set $SET_HI dst,dst -j DSCP --set-dscp-class AF42
+	add -m dscp --dscp 0 -m set --match-set $SET_HI src,src -j DSCP --set-dscp-class AF42
+	add -m dscp --dscp 0 -m set --match-set $SET_LO dst,dst -j DSCP --set-dscp-class CS1
+	add -m dscp --dscp 0 -m set --match-set $SET_LO src,src -j DSCP --set-dscp-class CS1
 	. /lib/functions.sh
 	config_load mt6890-qos
 	config_foreach device_rule device
@@ -97,6 +108,7 @@ start_service() {
 stop_service() {
 	threshold 30
 	rules_del
+	ipset -q destroy $SET_HI; ipset -q destroy $SET_LO
 }
 
 reload_service() { start_service; }

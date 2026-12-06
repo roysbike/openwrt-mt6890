@@ -4,6 +4,7 @@
 'require poll';
 'require rpc';
 'require uci';
+'require mt6890.dpi as dpi';
 
 /*
  * Internet > Traffic classes: which traffic goes first on the 5G uplink.
@@ -15,6 +16,12 @@
 
 var callQos = rpc.declare({ object: 'luci.mt6890', method: 'qos', expect: { '': {} } });
 var callHosts = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
+var callDpi = rpc.declare({ object: 'luci.mt6890', method: 'dpi', expect: { '': {} } });
+
+/* netifyd categories offered on the Applications tab, in display order */
+var DPI_CATS = [ 'voip', 'messaging', 'games', 'remote-desktop', 'business', 'mail',
+	'streaming-media', 'social-media', 'entertainment', 'web', 'hosting', 'cdn',
+	'file-sharing', 'os-software-updates', 'vpn-and-proxy', 'advertiser', 'device-iot' ];
 
 var CLASSES = {
 	'1:11': [ _('Priority'), _('calls, SIP, SSH, DNS, priority devices'), 'ok' ],
@@ -40,7 +47,17 @@ var CSS = [
 	'.qos-cls .meta{color:#6b7686;font-size:12px;margin-top:4px}',
 	'.qos-pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;line-height:19px;background:#eef1f5;color:#4b5563;margin-left:6px}',
 	'.qos-pill.ok{background:#e3f6ea;color:#16794a}.qos-pill.warn{background:#fff4d6;color:#8a6100}.qos-pill.err{background:#fde7e7;color:#b42318}',
-	'.qos-state{margin:4px 0 10px;color:#4b5563}'
+	'.qos-state{margin:4px 0 10px;color:#4b5563}',
+	'.qos-seg .cbi-value-field>div{display:inline-flex!important;border:1px solid #dde3ec;border-radius:8px;overflow:hidden;background:#fff}',
+	'.qos-seg .cbi-radio{padding:0!important;gap:0!important}',
+	'.qos-seg .cbi-radio>input{position:absolute;opacity:0;pointer-events:none}',
+	'.qos-seg .cbi-radio>span{display:block;padding:5px 14px;font-size:13px;cursor:pointer;border-left:1px solid #dde3ec;color:#374151}',
+	'.qos-seg .cbi-radio:first-child>span{border-left:0}',
+	'.qos-seg .cbi-radio>input:checked~span{background:#1d6fd1;color:#fff}',
+	'.qos-seg .cbi-radio>input[value=priority]:checked~span{background:#16794a}',
+	'.qos-seg .cbi-radio>input[value=background]:checked~span{background:#8a6100}',
+	'.qos-seg .cbi-value-title{display:flex;align-items:center;gap:8px}',
+	'.qos-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}'
 ].join('\n');
 
 function pill(text, state) {
@@ -95,7 +112,7 @@ return view.extend({
 	},
 
 	render: function(data) {
-		var self = this, hosts = data[1] || {}, m, s, o;
+		var self = this, hosts = data[1] || {}, dpiState = data[2] || {}, m, s, o;
 
 		this.statusBox = E('div');
 		this.renderStatus(data[0] || {});
@@ -109,6 +126,7 @@ return view.extend({
 		s = m.section(form.NamedSection, 'main', 'qos');
 		s.tab('speed', _('Link'));
 		s.tab('apps', _('Calls and apps'));
+		s.tab('dpi', _('Applications'));
 		s.tab('rules', _('Ports and uploads'));
 
 		var sqmOpt = function(cls, name, title, toUi, toCfg) {
@@ -151,6 +169,46 @@ return view.extend({
 		o.placeholder = '40000-40100';
 		o.description = _('A port or a range (a-b), either direction.');
 
+		/* Applications: classes by netifyd category / application, like the
+		   UniFi traffic rules. The aggregator feeds the ipsets. */
+		var listHas = function(opt, v) { return (uci.get('mt6890-qos', 'main', opt) || []).indexOf(v) >= 0; };
+		var listSet = function(opt, v, on) {
+			var l = (uci.get('mt6890-qos', 'main', opt) || []).filter(function(x) { return x != v; });
+			if (on) l.push(v);
+			uci.set('mt6890-qos', 'main', opt, l.length ? l : null);
+		};
+
+		o = s.taboption('dpi', form.DummyValue, '_dpi_note');
+		o.rawhtml = false;
+		o.cfgvalue = function() {
+			return dpiState.netifyd ? _('Applications are recognised by the Netify Agent (Traffic insights). A connection is classed a moment after it starts, once the agent has named it; calls and games then go first, updates and file transfers last.')
+				: _('The Netify Agent (netifyd) is not running: classes by application have no effect.');
+		};
+
+		DPI_CATS.forEach(function(c) {
+			var lbl = dpi.cat(c);
+			var co = s.taboption('dpi', form.ListValue, '_cat_' + c.replace(/-/g, '_'), lbl[0]);
+			co.widget = 'radio';
+			co.orientation = 'horizontal';
+			co.value('priority', _('Priority'));
+			co.value('normal', _('Normal'));
+			co.value('background', _('Background'));
+			co.rmempty = false;
+			co.cfgvalue = function() { return listHas('prio_cat', c) ? 'priority' : listHas('bg_cat', c) ? 'background' : 'normal'; };
+			co.write = function(sid, v) { listSet('prio_cat', c, v == 'priority'); listSet('bg_cat', c, v == 'background'); };
+			co.remove = function() { listSet('prio_cat', c, false); listSet('bg_cat', c, false); };
+			co.dotColor = lbl[1];
+		});
+
+		var seen = Object.keys((dpiState.state || {}).meta || {}).filter(function(a) { return a.indexOf('netify.') == 0; })
+			.sort(function(a, b) { return dpi.appLabel(a).localeCompare(dpi.appLabel(b)); });
+		[ [ 'prio_app', _('Always priority') ], [ 'bg_app', _('Always background') ] ].forEach(function(d) {
+			o = s.taboption('dpi', form.DynamicList, d[0], d[1]);
+			seen.forEach(function(a) { o.value(a, dpi.appLabel(a) + ' (' + dpi.cat(dpiState.state.meta[a])[0] + ')'); });
+			o.description = d[0] == 'prio_app' ? _('Single applications, regardless of their category. Pick from the applications seen on this network, or type a Netify name such as netify.zoom.')
+				: _('For example a cloud backup or a game launcher that downloads updates.');
+		});
+
 		o = s.taboption('rules', form.DynamicList, 'interactive_tcp', _('Priority TCP ports'));
 		o.datatype = 'port';
 		o.placeholder = '22';
@@ -184,6 +242,12 @@ return view.extend({
 		o.default = 'background';
 
 		return m.render().then(function(node) {
+			node.querySelectorAll('.cbi-value[data-name^="_cat_"]').forEach(function(row) {
+				row.classList.add('qos-seg');
+				var c = DPI_CATS.filter(function(x) { return '_cat_' + x.replace(/-/g, '_') == row.dataset.name; })[0];
+				var t = row.querySelector('.cbi-value-title');
+				if (t && c) t.prepend(E('i', { 'class': 'qos-dot', 'style': 'background:' + dpi.cat(c)[1] }));
+			});
 			return E([], [
 				E('style', [ CSS ]),
 				E('h2', [ _('Traffic classes') ]),
