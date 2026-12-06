@@ -22,11 +22,34 @@ rules_del() {
 
 add() { iptables -t mangle -A $C "$@"; }
 
+app_ports() { # <preset> -> UDP ports/ranges
+	case "$1" in
+	sip)          echo 5060:5061 10000:20000 ;;
+	whatsapp)     echo 3478:3497 ;;
+	facetime)     echo 3478:3497 16384:16387 ;;
+	zoom)         echo 8801:8810 ;;
+	meet)         echo 19302:19309 ;;
+	teams)        echo 3478:3481 50000:50059 ;;
+	wifi_calling) echo 500 4500 ;;
+	esac
+}
+
+device_rule() { # <section>
+	local mac cls dscp
+	config_get mac "$1" mac
+	config_get cls "$1" class
+	case "$cls" in priority) dscp=AF42 ;; background) dscp=CS1 ;; *) return ;; esac
+	case "$mac" in [0-9A-Fa-f][0-9A-Fa-f]:*) ;; *) return ;; esac
+	add -m mac --mac-source "$mac" -m dscp --dscp 0 -j DSCP --set-dscp-class $dscp
+}
+
 rules_add() {
-	local p mb
+	local p a mb ports
 	rules_del
 	iptables -t mangle -N $C || return 1
-	for p in $(uci -q get mt6890-qos.main.voice_udp); do
+	ports=$(uci -q get mt6890-qos.main.voice_udp)
+	for a in $(uci -q get mt6890-qos.main.voice_app); do ports="$ports $(app_ports "$a")"; done
+	for p in $(echo $ports | tr ' -' '\n:' | sort -u); do
 		add -p udp --dport "$p" -j DSCP --set-dscp-class EF
 		add -p udp --sport "$p" -j DSCP --set-dscp-class EF
 	done
@@ -34,6 +57,9 @@ rules_add() {
 		add -p tcp --dport "$p" -j DSCP --set-dscp-class AF42
 		add -p tcp --sport "$p" -j DSCP --set-dscp-class AF42
 	done
+	. /lib/functions.sh
+	config_load mt6890-qos
+	config_foreach device_rule device
 	mb=$(uci -q get mt6890-qos.main.bulk_mb)
 	[ -n "$mb" ] && [ "$mb" -gt 0 ] 2>/dev/null &&
 		add -p tcp -m dscp --dscp 0 -m connbytes --connbytes $((mb * 1000000)): \

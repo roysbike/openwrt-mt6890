@@ -165,3 +165,11 @@ SQM off -> threshold 30, chain removed.
 `mt6890-safetest run <name> '<apply>' '<revert>' [window]`: snapshot, apply, detached watchdog; reverts
 after 60 s without internet (reboots if still offline 90 s later) or when not confirmed within the window.
 Both paths were tested on the router (unconfirmed window; ICMP to the probe hosts blocked).
+
+**LuCI page Internet > Traffic classes** (`view/mt6890/qos.js`, rpc `luci.mt6890 qos`): live per-class
+rate/bytes/drops of simple.qos (1:11 priority, 1:12 normal, 1:13 background); SQM on/off and link
+speeds in Mbit/s (written to `/etc/config/sqm`); app presets for calls (`voice_app`: sip, whatsapp,
+facetime, zoom, meet, teams, wifi_calling), extra UDP ports, priority TCP ports, background-after-MB;
+per-device class by MAC (`config device`, priority = AF42, background = CS1; calls from a background
+device stay EF). Verified through the page: upload 42 -> 41 Mbit/s reshaped the HTB root, a device
+row produced its `-m mac` rule.

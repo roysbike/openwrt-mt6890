@@ -223,14 +223,41 @@ method_clients() {
 	printf ']}\n'
 }
 
+# SQM / traffic class counters for Internet > Traffic classes.
+# HTB classes of simple.qos on the SQM interface: 1:11 priority,
+# 1:12 normal, 1:13 background (bytes, packets, drops, ceiling).
+method_qos() {
+	local dev en svc chain
+	dev="$(uci -q get sqm.wan.interface)"
+	case "$dev" in *[!A-Za-z0-9._-]*|'') dev='' ;; esac
+	en="$(uci -q get sqm.wan.enabled)"
+	svc=false; /etc/init.d/mt6890-qos enabled 2>/dev/null && svc=true
+	chain=false; iptables -t mangle -S MT6890_QOS >/dev/null 2>&1 && chain=true
+	printf '{"sqm":%s,"device":"%s","service":%s,"rules":%s,"classes":[' \
+		"$([ "$en" = 1 ] && echo true || echo false)" "$dev" "$svc" "$chain"
+	[ -n "$dev" ] && tc -s class show dev "$dev" 2>/dev/null | awk '
+		$1 == "class" && $2 == "htb" && $3 ~ /^1:1[123]$/ {
+			id = $3; ceil = ""
+			for (i = 4; i < NF; i++) if ($i == "ceil") ceil = $(i + 1)
+			next
+		}
+		id != "" && $1 == "Sent" {
+			d = $0; sub(/.*dropped /, "", d); sub(/,.*/, "", d)
+			printf "%s{\"id\":\"%s\",\"ceil\":\"%s\",\"bytes\":%s,\"packets\":%s,\"dropped\":%s}", (n++ ? "," : ""), id, ceil, $2, $4, d + 0
+			id = ""
+		}'
+	printf ']}\n'
+}
+
 case "$1" in
 list)
-	printf '{"status":{},"clients":{}}\n'
+	printf '{"status":{},"clients":{},"qos":{}}\n'
 	;;
 call)
 	case "$2" in
 	status) method_status ;;
 	clients) method_clients ;;
+	qos) method_qos ;;
 	*)
 		printf '{"error":"Method not found"}\n'
 		exit 1

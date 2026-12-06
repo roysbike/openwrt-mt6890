@@ -1,57 +1,73 @@
 {
-  "admin/home": {
-    "title": "Home",
-    "order": 1,
-    "action": {
-      "type": "view",
-      "path": "mt6890/home"
-    },
-    "depends": {
-      "acl": [
-        "luci-app-mt6890-home"
-      ]
-    }
-  },
-  "admin/status/cellular": {
-    "title": "Cellular",
-    "order": 25,
-    "action": {
-      "type": "view",
-      "path": "mt6890/status"
-    },
-    "depends": {
-      "acl": [
-        "luci-app-mt6890"
-      ]
-    }
-  },
-  "admin/network/ethwan": {
-    "title": "Ethernet WAN",
-    "order": 25,
-    "action": {
-      "type": "view",
-      "path": "mt6890/ethwan"
-    },
-    "depends": {
-      "acl": [
-        "luci-app-mt6890-ethwan"
-      ],
-      "uci": {
-        "ethwan": true
-      }
-    }
-  },
-  "admin/services/sms": {
-    "title": "SMS",
-    "order": 30,
-    "action": {
-      "type": "view",
-      "path": "mt6890/sms"
-    },
-    "depends": {
-      "acl": [
-        "luci-app-mt6890-sms"
-      ]
-    }
-  }
+	"admin/home": {
+		"title": "Home",
+		"order": 1,
+		"action": {
+			"type": "view",
+			"path": "mt6890/home"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-home"
+			]
+		}
+	},
+	"admin/status/cellular": {
+		"title": "Cellular",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "mt6890/status"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890"
+			]
+		}
+	},
+	"admin/network/ethwan": {
+		"title": "Ethernet WAN",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "mt6890/ethwan"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-ethwan"
+			],
+			"uci": {
+				"ethwan": true
+			}
+		}
+	},
+	"admin/services/sms": {
+		"title": "SMS",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "mt6890/sms"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-sms"
+			]
+		}
+	},
+	"admin/network/qos": {
+		"title": "Traffic classes",
+		"order": 26,
+		"action": {
+			"type": "view",
+			"path": "mt6890/qos"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-mt6890-qos"
+			],
+			"uci": {
+				"mt6890-qos": true
+			}
+		}
+	}
 }

@@ -32,6 +32,7 @@ const GROUPS = [
 		[ 'admin/network/network', _('Interfaces') ],
 		[ 'admin/network/dhcp', _('LAN, DHCP and DNS') ],
 		[ 'admin/network/firewall', _('Firewall') ],
+		[ 'admin/network/qos', _('Traffic classes') ],
 		[ 'admin/network/sqm', _('Speed limits (SQM)') ],
 		[ 'admin/status/vnstat2', _('Traffic statistics') ],
 		[ 'admin/network/diagnostics', _('Diagnostics') ]

@@ -1,84 +1,107 @@
 {
-  "luci-app-mt6890": {
-    "description": "Grant access to the MT6890 cellular status RPC",
-    "read": {
-      "ubus": {
-        "luci.mt6890": [
-          "status"
-        ]
-      }
-    }
-  },
-  "luci-app-mt6890-ethwan": {
-    "description": "Grant access to the Ethernet WAN settings",
-    "read": {
-      "ubus": {
-        "network.interface": [
-          "dump"
-        ]
-      },
-      "uci": [
-        "ethwan"
-      ]
-    },
-    "write": {
-      "uci": [
-        "ethwan"
-      ]
-    }
-  },
-  "luci-app-mt6890-sms": {
-    "description": "Read and send SMS",
-    "read": {
-      "ubus": {
-        "luci.sms": [
-          "info",
-          "list",
-          "sent"
-        ]
-      }
-    },
-    "write": {
-      "ubus": {
-        "luci.sms": [
-          "delete",
-          "send",
-          "clear_sent"
-        ]
-      }
-    }
-  },
-  "luci-app-mt6890-home": {
-    "description": "Home page: status of internet, Wi-Fi, mobile network, telephony and devices",
-    "read": {
-      "ubus": {
-        "luci.mt6890": [
-          "status",
-          "clients"
-        ],
-        "luci-rpc": [
-          "getDHCPLeases",
-          "getNetworkDevices"
-        ],
-        "network.interface": [
-          "dump"
-        ],
-        "network.wireless": [
-          "status"
-        ],
-        "system": [
-          "info",
-          "board"
-        ],
-        "luci.sipgw": [
-          "status"
-        ]
-      },
-      "uci": [
-        "ethwan",
-        "sipgw",
-        "wireless"
-      ]
-    }
-  }
+	"luci-app-mt6890": {
+		"description": "Grant access to the MT6890 cellular status RPC",
+		"read": {
+			"ubus": {
+				"luci.mt6890": [
+					"status"
+				]
+			}
+		}
+	},
+	"luci-app-mt6890-ethwan": {
+		"description": "Grant access to the Ethernet WAN settings",
+		"read": {
+			"ubus": {
+				"network.interface": [
+					"dump"
+				]
+			},
+			"uci": [
+				"ethwan"
+			]
+		},
+		"write": {
+			"uci": [
+				"ethwan"
+			]
+		}
+	},
+	"luci-app-mt6890-sms": {
+		"description": "Read and send SMS",
+		"read": {
+			"ubus": {
+				"luci.sms": [
+					"info",
+					"list",
+					"sent"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.sms": [
+					"delete",
+					"send",
+					"clear_sent"
+				]
+			}
+		}
+	},
+	"luci-app-mt6890-home": {
+		"description": "Home page: status of internet, Wi-Fi, mobile network, telephony and devices",
+		"read": {
+			"ubus": {
+				"luci.mt6890": [
+					"status",
+					"clients"
+				],
+				"luci-rpc": [
+					"getDHCPLeases",
+					"getNetworkDevices"
+				],
+				"network.interface": [
+					"dump"
+				],
+				"network.wireless": [
+					"status"
+				],
+				"system": [
+					"info",
+					"board"
+				],
+				"luci.sipgw": [
+					"status"
+				]
+			},
+			"uci": [
+				"ethwan",
+				"sipgw",
+				"wireless"
+			]
+		}
+	},
+	"luci-app-mt6890-qos": {
+		"description": "Grant access to traffic classes (SQM)",
+		"read": {
+			"ubus": {
+				"luci.mt6890": [
+					"qos"
+				],
+				"luci-rpc": [
+					"getHostHints"
+				]
+			},
+			"uci": [
+				"mt6890-qos",
+				"sqm"
+			]
+		},
+		"write": {
+			"uci": [
+				"mt6890-qos",
+				"sqm"
+			]
+		}
+	}
 }
