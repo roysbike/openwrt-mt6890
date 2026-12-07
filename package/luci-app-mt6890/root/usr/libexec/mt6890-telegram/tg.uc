@@ -49,6 +49,35 @@ function api(method, body) {
 	return j || { ok: false, description: 'no answer from api.telegram.org' };
 }
 
+/* sendVoice: multipart upload of an Ogg Opus file, caption in HTML.
+   curl, not uclient-fetch: uclient-fetch stalls on HTTPS uploads > ~50 KB. */
+function send_voice(file, caption, secs) {
+	if (!match(chat, /^-?[0-9]+$|^@[A-Za-z0-9_]{4,}$/)) return { ok: false, description: 'chat id missing' };
+	if (!fs.stat('/usr/bin/curl')) return { ok: false, description: 'curl missing' };
+	let cap = sprintf('/tmp/.tg.%d.cap', time());
+	fs.writefile(cap, caption);
+	let p = fs.popen(sprintf("curl -s --http1.1 --retry 2 -m 120 -F 'chat_id=%s' -F 'parse_mode=HTML' -F 'duration=%d' -F 'caption=<%s' -F 'voice=@%s;type=audio/ogg;filename=voicemail.ogg' 'https://api.telegram.org/bot%s/sendVoice' 2>/dev/null",
+		chat, +secs || 0, cap, file, token), 'r');
+	let out = p ? p.read('all') : null;
+	if (p) p.close();
+	fs.unlink(cap);
+	let j = null;
+	try { j = json(out || ''); } catch (e) {}
+	return j || { ok: false, description: 'no answer from api.telegram.org' };
+}
+
+/* voicemail recording -> Ogg Opus through Asterisk; null when that fails */
+function vm_opus(txt) {
+	let src = replace(txt, /\.txt$/, '.gsm');
+	if (!fs.stat(src)) src = replace(txt, /\.txt$/, '.wav');
+	if (!fs.stat(src)) return null;
+	let out = '/tmp/.tg-vm.opus';
+	fs.unlink(out);
+	system(sprintf("asterisk -rx 'file convert %s %s' >/dev/null 2>&1", src, out));
+	let s = fs.stat(out);
+	return (s && s.size > 100 && s.size < 20 * 1024 * 1024) ? out : null;
+}
+
 function send(text) {
 	if (!match(chat, /^-?[0-9]+$|^@[A-Za-z0-9_]{4,}$/)) return { ok: false, description: 'chat id missing' };
 	return api('sendMessage', { chat_id: chat, text: text, parse_mode: 'HTML', disable_web_page_preview: true });
@@ -201,7 +230,7 @@ function voicemails() {
 	for (let f in (fs.glob(VM_INBOX + '/msg*.txt') || [])) {
 		let t = fs.readfile(f) || '', m = {};
 		for (let l in split(t, '\n')) { let kv = match(l, /^([a-z_]+)=(.*)$/); if (kv) m[kv[1]] = kv[2]; }
-		push(out, { key: m.msg_id || f, from: m.callerid || '?', at: m.origdate || '', duration: +(m.duration || 0) });
+		push(out, { key: m.msg_id || f, file: f, from: m.callerid || '?', at: m.origdate || '', duration: +(m.duration || 0) });
 	}
 	return out;
 }
@@ -293,6 +322,18 @@ if (mode == 'test') {
 	exit(0);
 }
 
+/* vmtest <msgNNNN.txt>: send one stored voicemail with its recording */
+if (mode == 'vmtest') {
+	let f = ARGV[1] || '', m = {};
+	if (!match(f, /^\/var\/spool\/asterisk\/voicemail\/[A-Za-z0-9_\/]+\/msg[0-9]+\.txt$/)) die('expects a voicemail msgNNNN.txt path');
+	for (let l in split(fs.readfile(f) || '', '\n')) { let kv = match(l, /^([a-z_]+)=(.*)$/); if (kv) m[kv[1]] = kv[2]; }
+	let text = msg('📼', 'Voicemail (test)', [ [ 'From', m.callerid || '?' ], [ 'Length', (m.duration || 0) + ' s' ], [ 'Time', m.origdate ] ], 'Or dial 500 on a phone.');
+	let ogg = vm_opus(f), r = ogg ? send_voice(ogg, text, +m.duration) : { ok: false, description: 'could not convert the recording' };
+	if (ogg) fs.unlink(ogg);
+	print(sprintf('%J\n', { ok: !!r.ok, audio: !!ogg, error: r.ok ? null : (r.description || 'error') }));
+	exit(0);
+}
+
 /* say <title> <text>: a router event (data plan, ...), only when enabled
    and the "router events" switch is not off */
 if (mode == 'say') {
@@ -340,7 +381,10 @@ if (cfg.voicemail != '0') {
 	for (let v in voicemails()) {
 		if (index(st.vm, v.key) >= 0) continue;
 		if (!first) {
-			let r = send(msg('📼', 'Voicemail', [ [ 'From', v.from ], [ 'Length', v.duration + ' s' ], [ 'Time', v.at ] ], 'Dial 500 on a phone to listen, or open VoIP → Voicemail.'));
+			let text = msg('📼', 'Voicemail', [ [ 'From', v.from ], [ 'Length', v.duration + ' s' ], [ 'Time', v.at ] ], 'Or dial 500 on a phone.');
+			let r = null, ogg = (cfg.voicemail_audio != '0') ? vm_opus(v.file) : null;
+			if (ogg) { r = send_voice(ogg, text, v.duration); fs.unlink(ogg); }
+			if (!r || !r.ok) r = send(text);         /* no audio: the note alone */
 			if (!r.ok) break;
 			sent++;
 		}

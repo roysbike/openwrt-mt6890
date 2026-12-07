@@ -20,7 +20,7 @@ return view.extend({
 
 	saved: function() {
 		var c = uci.get('mt6890-telegram', 'main') || {};
-		return { token: !!c.token, chat: !!c.chat_id, changed: Object.keys(uci.changes || {}).length > 0 };
+		return { token: !!c.token, chat: !!c.chat_id, on: c.enabled == '1', changed: Object.keys(uci.changes || {}).length > 0 };
 	},
 
 	findChats: function(btn, chatOpt) {
@@ -56,7 +56,8 @@ return view.extend({
 		s.tab('bot', _('Bot'));
 		s.tab('what', _('What to send'));
 
-		o = s.taboption('bot', form.Flag, 'enabled', _('Enabled'));
+		o = s.taboption('bot', form.Flag, 'enabled', _('Enabled'),
+			_('Off: nothing is forwarded. "Send a test message" works either way.'));
 		o.rmempty = false;
 
 		o = s.taboption('bot', form.Value, 'token', _('Bot token'),
@@ -85,6 +86,8 @@ return view.extend({
 			var b = ev.currentTarget; b.disabled = true;
 			return callTest().then(function(r) {
 				b.disabled = false;
+				if (r && r.ok && !st.on)
+					return ui.addNotification(null, E('p', [ _('Test sent, but forwarding is off: tick "Enabled" and press Save & Apply, or nothing else will arrive.') ]), 'warning');
 				ui.addNotification(null, E('p', [ r && r.ok ? _('Sent. Check Telegram.') : _('Telegram: %s').format((r && r.error) || _('no answer')) ]), r && r.ok ? 'info' : 'error');
 			});
 		};
@@ -101,6 +104,9 @@ return view.extend({
 		o.default = '1';
 		o = s.taboption('what', form.Flag, 'voicemail', _('Voicemail'), _('A note for each new message in the voicemail box.'));
 		o.default = '1';
+		o = s.taboption('what', form.Flag, 'voicemail_audio', _('Attach the recording'), _('Sent as a Telegram voice message you can play in the chat.'));
+		o.default = '1';
+		o.depends('voicemail', '1');
 		o = s.taboption('what', form.Flag, 'events', _('Router events'), _('Data plan warnings (80% used, used up, renewed).'));
 		o.default = '1';
 		o = s.taboption('what', form.ListValue, 'report', _('Status report'),

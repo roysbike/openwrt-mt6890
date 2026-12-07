@@ -29,7 +29,7 @@ selective VPN routing.
 ### Routing and notifications
 - VPN routing: several OpenVPN tunnels, ready groups from public lists (Russia, Telegram, WhatsApp, Discord,
   Meet, Zoom, X, TikTok, Google), own ASNs / networks / domains, kill switch, weekly list updates.
-- Telegram bot: SMS, missed calls, voicemail, daily or weekly status report.
+- Telegram bot: SMS, missed calls, voicemail with the recording as a voice message, daily or weekly status report.
 - SMS page: read and send.
 
 ### Build

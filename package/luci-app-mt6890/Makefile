@@ -8,7 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 LUCI_TITLE:=Cellular status for the DWR-2000M (MT6890)
-LUCI_DEPENDS:=+mt6890-mtkmipc +rpcd +jsonfilter
+LUCI_DEPENDS:=+mt6890-mtkmipc +rpcd +jsonfilter +curl
 LUCI_PKGARCH:=all
 
 PKG_LICENSE:=GPL-2.0
