@@ -16,7 +16,14 @@ start_service() {
 }
 
 stop_service() {
-	# the aggregator writes its state on EOF; give it the stream end
-	pkill -f 'socat -u UNIX-CONNECT:/var/run/netifyd/netifyd.sock' 2>/dev/null
-	sleep 1
+	# the aggregator writes its state on EOF; give it the stream end.
+	# busybox here has no pkill: pgrep + kill. Old pipelines must not
+	# survive a restart, or several aggregators overwrite one state file.
+	local p n=0
+	p="$(pgrep -f 'socat -u UNIX-CONNECT:/var/run/netifyd/netifyd.sock')"
+	[ -n "$p" ] && kill $p 2>/dev/null
+	while pgrep -f /usr/libexec/mt6890-dpi/agg.uc >/dev/null && [ $n -lt 5 ]; do sleep 1; n=$((n + 1)); done
+	p="$(pgrep -f /usr/libexec/mt6890-dpi/agg.uc)"
+	[ -n "$p" ] && kill $p 2>/dev/null
+	return 0
 }

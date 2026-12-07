@@ -1299,3 +1299,8 @@ hr { border: 0; border-top: 1px solid var(--u-line); margin: 18px 0; }
 		-webkit-overflow-scrolling: touch;
 	}
 }
+
+/* fork: the few stock tables with many columns (IP sets, switch VLANs) scroll
+   inside their section on desktop too, instead of widening the page */
+#cbi-firewall-ipset .cbi-section-table,
+#cbi-network-switch_vlan .cbi-section-table { display: block; max-width: 100%; overflow-x: auto; }

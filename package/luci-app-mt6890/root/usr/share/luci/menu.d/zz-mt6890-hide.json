@@ -1,0 +1,5 @@
+{
+	"admin/status/channel_analysis": {
+		"depends": { "fs": { "/usr/share/mt6890/wifi-scan-supported": "file" } }
+	}
+}

@@ -6,6 +6,13 @@
 // State: /tmp/mt6890-dpi.json every 20 s (read by rpc luci.mt6890 dpi),
 // copied to flash hourly by mt6890-trafficdb; reloaded from there at start.
 // Download = other_bytes (remote -> client), upload = local_bytes.
+//
+// HW NAT: the PPE (hw_nat, PPE1 = modem path) takes busy downloads off the
+// CPU after the first packets, so netifyd and conntrack stop seeing their
+// bytes (~90 % of all download). Every 15 s the bound PPE entries and their
+// MIB byte counters are read (the driver prints them to the kernel log) and
+// the growth is added as download to the flow netifyd named. Read only: no
+// PPE setting is changed.
 
 import * as fs from 'fs';
 
@@ -24,6 +31,11 @@ if (type(st) != 'object' || st.v != 1)
 	st = { v: 1, days: {}, series: {}, meta: {}, clients: {} };
 
 let flows = {}, lastWrite = 0;
+let byTuple = {};               /* 'lanip:port>remoteip:port' -> flow */
+let hn = { at: 0, base: null }; /* PPE poll: entry key -> last byte count */
+const HNAT_EVERY = 15;
+/* per-client bytes of the last poll window, for the live 'now' figures */
+let win = { t: time(), c: {} };
 
 /* Traffic classes by application / category: flows the agent names are
    added to the ipsets that /etc/init.d/mt6890-qos matches (remote
@@ -93,10 +105,7 @@ function appKey(f) {
 	return [ 'proto.' + p, protocat[f.category?.protocol] || 'unclassified' ];
 }
 
-function account(fl, lb, ob, now) {
-	let up = lb - fl.lb, down = ob - fl.ob;
-	fl.lb = lb; fl.ob = ob;
-	if (up < 0 || down < 0 || (up == 0 && down == 0)) return;
+function add(fl, down, up, now) {
 	let d = day(now);
 	st.days[d] ??= {};
 	st.days[d][fl.mac] ??= {};
@@ -106,6 +115,104 @@ function account(fl, lb, ob, now) {
 	st.series[b] ??= {};
 	st.series[b][fl.cat] = (st.series[b][fl.cat] || 0) + down + up;
 	st.clients[fl.mac] = { ip: fl.ip, seen: now };
+	let w = (win.c[fl.mac] ??= { d: 0, u: 0, apps: {} });
+	w.d += down; w.u += up;
+	w.apps[fl.app] = (w.apps[fl.app] || 0) + down + up;
+}
+
+function account(fl, lb, ob, now) {
+	let up = lb - fl.lb, down = ob - fl.ob;
+	fl.lb = lb; fl.ob = ob;
+	if (up < 0 || down < 0 || (up == 0 && down == 0)) return;
+	add(fl, down, up, now);
+}
+
+/* run shell commands, return what the kernel logged meanwhile */
+let markN = 0;
+function klog(cmds) {
+	let mark = sprintf('mt6890-dpi-mark-%d-%d', time(), ++markN);
+	let p = fs.popen(sprintf("echo '%s' > /dev/kmsg; %s; dmesg | sed -n '/%s/,$p'", mark, cmds, mark), 'r');
+	if (!p) return '';
+	let out = p.read('all');
+	p.close();
+	return out || '';
+}
+
+function client_by_ip(ip) {
+	for (let m, c in st.clients) if (c.ip == ip) return m;
+}
+
+function hnat_poll(now) {
+	hn.at = now;
+	if (!fs.access('/proc/hnat/hnat_entry')) return;
+	/* bound entries: PPE0's are listed before 'PPE0 Total State', PPE1's after */
+	let ents = {}, ppe = 0, prev = null;
+	for (let l in split(klog('cat /proc/hnat/hnat_entry >/dev/null'), '\n')) {
+		if (match(l, /PPE0 Total State/)) { ppe = 1; continue; }
+		let m = match(l, /NAPT\(([0-9]+)\):/);
+		if (m) { prev = m[1]; continue; }
+		m = prev && match(l, /\]\s*([0-9.]+):([0-9]+)->([0-9.]+):([0-9]+)\s*$/);
+		if (m) {
+			ents[prev + '/' + ppe] = { idx: prev, ppe: ppe, key: sprintf('%s:%s>%s:%s', m[3], m[4], m[1], m[2]), ip: m[3] };
+			prev = null;
+		}
+	}
+	let ks = keys(ents);
+	if (!length(ks)) { hn.base ??= {}; return; }
+	let q = join('; ', map(ks, k => sprintf('echo "4 %d %d" > /proc/hnat/hnat_mib', +ents[k].idx, ents[k].ppe)));
+	let cnt = {};
+	for (let l in split(klog(q), '\n')) {
+		let m = match(l, /ppe([01])\(([0-9]+)\), pkt_cnt: *[0-9]+, byte_cnt: *([0-9]+)/);
+		if (m) cnt[m[2] + '/' + m[1]] = +m[3];
+	}
+	let first = (hn.base == null), base = {};
+	for (let k in ks) {
+		let e = ents[k], b = cnt[k];
+		if (b == null) continue;
+		let id = k + '|' + e.key;
+		base[id] = b;
+		if (first) continue;   /* after a restart: start from here, never count twice */
+		let d = b - (hn.base[id] ?? 0);
+		if (d <= 0) continue;
+		let fl = byTuple[e.key];
+		if (!fl) {
+			let mac = client_by_ip(e.ip);
+			if (!mac) continue;
+			fl = { mac: mac, ip: e.ip, app: 'proto.HTTP/S', cat: st.meta['proto.HTTP/S'] || 'web' };
+		}
+		add(fl, d, 0, now);
+	}
+	hn.base = base;
+}
+
+function live(now) {
+	let dt = now - win.t;
+	if (dt < 5) return;
+	st.live = { t: now, dt: dt, c: {} };
+	for (let m, w in win.c) {
+		let top = null, tb = -1;
+		for (let a, b in w.apps) if (b > tb) { tb = b; top = a; }
+		st.live.c[m] = [ int(w.d / dt), int(w.u / dt), top ];
+	}
+	win = { t: now, c: {} };
+
+	/* small file for the dashboards: per client now (B/s) and today */
+	let today = st.days[day(now)] || {}, out = { t: now, dt: dt, clients: {} };
+	for (let m, c in st.clients) {
+		let td = 0, tu = 0, top = null, tb = -1;
+		for (let a, v in (today[m] || {})) {
+			td += v[0]; tu += v[1];
+			if (v[0] + v[1] > tb) { tb = v[0] + v[1]; top = a; }
+		}
+		let l = st.live.c[m];
+		if (!l && !td && !tu) continue;
+		out.clients[m] = { ip: c.ip, seen: c.seen, down: l ? l[0] : 0, up: l ? l[1] : 0,
+			app: l ? l[2] : null, today: [ td, tu ], top: top,
+			cat: (l && st.meta[l[2]]) || st.meta[top] || null };
+	}
+	let tmp = '/tmp/mt6890-dpi-live.json.tmp';
+	fs.writefile(tmp, sprintf('%J', out));
+	fs.rename(tmp, '/tmp/mt6890-dpi-live.json');
 }
 
 let line;
@@ -121,12 +228,29 @@ while ((line = fs.stdin.read('line')) != null && length(line)) {
 		let fl = flows[f.digest];
 		if (!fl) fl = flows[f.digest] = { lb: 0, ob: 0 };
 		fl.mac = uc(f.local_mac); fl.ip = f.local_ip; fl.app = k[0]; fl.cat = k[1];
+		if (f.ip_version == 4 && f.local_port && f.other_port) {
+			fl.key = sprintf('%s:%d>%s:%d', f.local_ip, f.local_port, f.other_ip, f.other_port);
+			byTuple[fl.key] = fl;
+		}
 		st.meta[k[0]] = k[1];
 		classify(f, k[0], k[1], now);
 	}
 	else if ((m.type == 'flow_stats' || m.type == 'flow_purge') && f && flows[f.digest]) {
 		account(flows[f.digest], f.local_bytes || 0, f.other_bytes || 0, now);
-		if (m.type == 'flow_purge') delete flows[f.digest];
+		if (m.type == 'flow_purge') {
+			let fl = flows[f.digest];
+			/* the PPE entry may still count for a while: keep the tuple
+			   until the next PPE poll has seen it */
+			if (fl.key) fl.purged = now;
+			delete flows[f.digest];
+		}
+	}
+
+	if (now - hn.at >= HNAT_EVERY) {
+		hnat_poll(now);
+		live(now);
+		for (let k, fl in byTuple)
+			if (fl.purged && now - fl.purged > 2 * HNAT_EVERY) delete byTuple[k];
 	}
 
 	if (now - lastWrite >= 20) save(now);

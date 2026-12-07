@@ -38,6 +38,9 @@ var _devs = null, _devsAt = 0;
 function netDevs() {
 	if (_devs && Date.now() - _devsAt < 60000)
 		return procNetDev().then(function(c) {
+			/* no access to /proc/net/dev (session from before an update): full map */
+			if (!Object.keys(c).length)
+				return L.resolveDefault(callNetDevs(), {}).then(function(d) { _devs = d; _devsAt = Date.now(); return d; });
 			Object.keys(c).forEach(function(n) { if (_devs[n]) _devs[n].statistics = Object.assign({}, _devs[n].statistics, c[n]); });
 			return _devs;
 		});
@@ -98,8 +101,38 @@ var OV_CSS = [
 	'.u-qa-row .u-action-ico{width:24px!important;height:24px!important;margin:0!important;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}',
 	'.u-qa-row .u-action-ico svg{width:14px;height:14px}',
 	'.u-qa-row .u-action-label{font-size:12.5px!important;font-weight:600;margin:0!important;white-space:nowrap}',
-	'.u-ov-cards{margin-bottom:16px}'
+	'.u-ov-cards{margin-bottom:16px}',
+	/* fork: who uses the internet */
+	'.u-ov-talk{margin-top:16px}',
+	'.u-tk-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr);gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--u-line)}',
+	'.u-tk-row:first-child{border-top:0}',
+	'.u-tk-head{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--u-muted);padding:0 0 6px;border-top:0}',
+	'.u-tk-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.u-tk-sub{font-size:12px;color:var(--u-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.u-tk-app{display:flex;align-items:center;gap:6px;min-width:0}',
+	'.u-tk-app i{flex:none;width:8px;height:8px;border-radius:50%}',
+	'.u-tk-app span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.u-tk-num{font-variant-numeric:tabular-nums;white-space:nowrap}',
+	'.u-tk-bar{height:3px;border-radius:2px;background:var(--u-accent);margin-top:4px;min-width:2px}',
+	'.u-tk-idle{color:var(--u-muted)}',
+	'@media (max-width:720px){.u-tk-row{grid-template-columns:minmax(0,1fr) auto}.u-tk-row>.u-tk-app,.u-tk-head>:nth-child(2),.u-tk-head>:nth-child(4),.u-tk-row>:nth-child(4){display:none}}'
 ].join('\n');
+
+/* fork: per-device traffic from the DPI aggregator (mt6890-dpi) */
+var callDpiLive = rpc.declare({ object: 'luci.mt6890', method: 'dpi_live', expect: { '': {} } });
+var callHints2 = rpc.declare({ object: 'luci-rpc', method: 'getHostHints', expect: { '': {} } });
+function tkRate(Bps) {
+	var b = (Bps || 0) * 8;
+	if (b < 1000) return '0';
+	if (b < 1e6) return (b / 1e3).toFixed(0) + ' kbit/s';
+	return (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' Mbit/s';
+}
+function tkBytes(n) {
+	n = n || 0;
+	if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KiB';
+	if (n < 1024 * 1024 * 1024) return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MiB';
+	return (n / 1073741824).toFixed(2) + ' GiB';
+}
 
 var ICO = {
 	chip:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>',
@@ -374,7 +407,16 @@ return view.extend({
 			/* status cards of equal height, then the actions, then the
 			   live figures (throughput beside clients) */
 			E('div', { 'class': 'u-grid u-ov-cards' }, [ ifaceCard, wifiCard, voipCard ]),
-			E('div', { 'class': 'u-grid u-ov-live' }, [ thruCard, clientsCard ])
+			E('div', { 'class': 'u-grid u-ov-live' }, [ thruCard, clientsCard ]),
+			/* fork: which device uses the internet, and for what */
+			E('div', { 'class': 'u-card u-ov-talk', 'id': 'u-ov-talk-card', 'style': 'display:none' }, [
+				E('div', { 'class': 'u-card-head' }, [
+					E('div', { 'class': 'u-card-ico' }, [ svgNode(ICO.users) ]),
+					E('div', { 'class': 'u-card-title' }, [ _('Who uses the internet') ]),
+					E('a', { 'href': L.url('admin/statistics/insights'), 'style': 'margin-left:auto;font-size:12.5px' }, [ _('Traffic insights') + ' →' ])
+				]),
+				E('div', { 'id': 'u-ov-talk' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
+			])
 		].filter(Boolean));
 
 		/* keep a handle so updates can resolve tiles even before LuCI
@@ -394,6 +436,8 @@ return view.extend({
 		poll.add(L.bind(function() { if (!document.hidden) return this.updateVoip(); }, this), 10);
 		this.updateCap();
 		poll.add(L.bind(function() { if (!document.hidden) return this.updateCap(); }, this), 60);
+		this.updateTalkers();
+		poll.add(L.bind(function() { if (!document.hidden) return this.updateTalkers(); }, this), 15);
 
 		poll.add(function() {
 			if (document.hidden) return;   /* nothing polled from background tabs */
@@ -431,6 +475,57 @@ return view.extend({
 			.then(function(d) { self._ifaces = d[0]; self.updateIfaces(d[0]); self.updateWifi(d[1]); self.updateClients(d[2], d[3], d[0], d[1]); self.updateThroughput(d[3], d[0]); });
 
 		return root;
+	},
+
+	/* fork: 'Who uses the internet' - devices by current speed, with the
+	   application they use now and their traffic today (DPI + HW NAT bytes) */
+	updateTalkers: function() {
+		var self = this;
+		var card = (this.root || document).querySelector('#u-ov-talk-card');
+		var box = card && card.querySelector('#u-ov-talk');
+		if (!box) return;
+		/* labels and colours of the Traffic insights page, if installed */
+		if (!self._dpiLib) self._dpiLib = L.resolveDefault(L.require('mt6890.dpi'), null);
+		return Promise.all([
+			L.resolveDefault(callDpiLive(), {}),
+			L.resolveDefault(callHints2(), {}),
+			self._dpiLib
+		]).then(function(r) {
+			var live = (r[0] || {}).live, hints = r[1] || {};
+			return (function(lib) {
+				if (!live || !live.clients) { card.style.display = 'none'; return; }
+				card.style.display = '';
+				var label = lib ? lib.appLabel : function(k) { return String(k || '').replace(/^(netify|proto)\./, ''); };
+				var color = lib ? function(c) { return lib.cat(c)[1]; } : function() { return '#9aa5b1'; };
+				var hint = function(mac) { return hints[mac] || hints[mac.toLowerCase()] || {}; };
+				var list = Object.keys(live.clients).map(function(mac) {
+					var c = live.clients[mac], h = hint(mac);
+					return { mac: mac, name: h.name || c.ip || mac, ip: c.ip, now: (c.down || 0) + (c.up || 0), c: c };
+				}).filter(function(x) { return x.now > 125 || (x.c.today[0] + x.c.today[1]) > 1048576; });
+				list.sort(function(a, b) { return (b.now - a.now) || ((b.c.today[0] + b.c.today[1]) - (a.c.today[0] + a.c.today[1])); });
+				var max = Math.max.apply(null, list.map(function(x) { return x.now; }).concat([ 1 ]));
+				box.innerHTML = '';
+				if (!list.length) { box.appendChild(E('div', { 'class': 'u-card-sub' }, [ _('No traffic yet today.') ])); return; }
+				box.appendChild(E('div', { 'class': 'u-tk-row u-tk-head' }, [
+					E('div', [ _('Device') ]), E('div', [ _('Using now') ]), E('div', [ _('Speed now ↓ / ↑') ]), E('div', [ _('Today ↓ / ↑') ]) ]));
+				list.slice(0, 8).forEach(function(x) {
+					var c = x.c, active = x.now > 125, app = active ? c.app : c.top;
+					box.appendChild(E('div', { 'class': 'u-tk-row' }, [
+						E('div', { 'style': 'min-width:0' }, [
+							E('div', { 'class': 'u-tk-name' }, [ x.name ]),
+							E('div', { 'class': 'u-tk-sub' }, [ x.name !== x.ip ? (x.ip || '') : '' ]) ]),
+						E('div', { 'class': 'u-tk-app' + (active ? '' : ' u-tk-idle') }, app ? [
+							E('i', { 'style': 'background:' + color(c.cat) }), E('span', [ label(app) + (active ? '' : ' · ' + _('today')) ]) ] : [ '-' ]),
+						E('div', { 'style': 'min-width:0' }, [
+							E('div', { 'class': 'u-tk-num' + (active ? '' : ' u-tk-idle') }, [ active ? tkRate(c.down) + " / " + tkRate(c.up) : _('idle') ]),
+							E('div', { 'class': 'u-tk-bar', 'style': 'width:' + Math.max(2, Math.round(100 * x.now / max)) + '%' + (active ? '' : ';opacity:0') }) ]),
+						E('div', { 'class': 'u-tk-num' }, [ tkBytes(c.today[0]) + " / " + tkBytes(c.today[1]) ])
+					]));
+				});
+				if (list.length > 8) box.appendChild(E('div', { 'class': 'u-card-sub', 'style': 'padding-top:8px' }, [
+					E('a', { 'href': L.url('admin/statistics/insights') }, [ _('and %d more').format(list.length - 8) ]) ]));
+			})(r[2]);
+		});
 	},
 
 	/* fork: fill the VoIP card from luci.sipgw status */

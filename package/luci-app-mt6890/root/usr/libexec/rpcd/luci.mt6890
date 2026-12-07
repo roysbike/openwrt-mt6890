@@ -281,6 +281,13 @@ method_dpi() {
 	printf '{"netifyd":%s,"state":%s}\n' "$running" "$(cat /tmp/mt6890-dpi.json 2>/dev/null || echo null)"
 }
 
+# Dashboards: per-device traffic now and today (small file, every 15 s).
+method_dpi_live() {
+	local running=false
+	pidof netifyd >/dev/null && running=true
+	printf '{"netifyd":%s,"live":%s}\n' "$running" "$(cat /tmp/mt6890-dpi-live.json 2>/dev/null || echo null)"
+}
+
 # Physical Ethernet ports on the case: LAN1 = switch port 0 (eth0.1),
 # LAN2/WAN = switch port 1 (eth0.2, the stock LAN/WAN port).
 method_ports() {
@@ -299,7 +306,7 @@ method_ports() {
 
 case "$1" in
 list)
-	printf '{"status":{},"clients":{},"qos":{},"dpi":{},"ports":{},"datacap":{},"datacap_reset":{}}\n'
+	printf '{"status":{},"clients":{},"qos":{},"dpi":{},"dpi_live":{},"ports":{},"datacap":{},"datacap_reset":{}}\n'
 	;;
 call)
 	case "$2" in
@@ -307,6 +314,7 @@ call)
 	clients) method_clients ;;
 	qos) method_qos ;;
 	dpi) method_dpi ;;
+	dpi_live) method_dpi_live ;;
 	ports) method_ports ;;
 	datacap) /usr/sbin/mt6890-datacap tick >/dev/null 2>&1; /usr/sbin/mt6890-datacap status ;;
 	datacap_reset) /usr/sbin/mt6890-datacap reset >/dev/null 2>&1; echo '{"ok":true}' ;;

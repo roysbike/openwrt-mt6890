@@ -280,7 +280,7 @@ return view.extend({
 				E('div', { 'class': 'ins-card' }, [ E('h3', [ _('Devices'), E('small', [ _('click to see its applications') ]) ]), this.devBox ])
 			]),
 			E('p', { 'class': 'cbi-section-descr', 'style': 'margin-top:10px' }, [
-				_('Applications are recognised on the router by the Netify Agent (nDPI); nothing is sent to the internet. Encrypted traffic the agent cannot name is shown as Web (HTTPS), TLS or QUIC.') ])
+				_('Applications are recognised on the router by the Netify Agent (nDPI); nothing is sent to the internet. Encrypted traffic the agent cannot name is shown as Web (HTTPS), TLS or QUIC. Big downloads go through the hardware NAT, past the agent: their bytes are read from its counters every 15 s, so a download shorter than that may be missed.') ])
 		]);
 		this.paint();
 		return node;

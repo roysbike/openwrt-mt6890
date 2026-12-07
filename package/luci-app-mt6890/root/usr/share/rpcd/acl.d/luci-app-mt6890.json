@@ -115,7 +115,8 @@
     "read": {
       "ubus": {
         "luci.mt6890": [
-          "dpi"
+          "dpi",
+          "dpi_live"
         ],
         "luci-rpc": [
           "getHostHints"

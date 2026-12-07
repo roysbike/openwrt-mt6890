@@ -49,12 +49,13 @@ ovpn_save() {
 }
 
 ovpn_remove() {
-	local in t f
+	local in t f p
 	in="$(cat)"; json_load "$in" 2>/dev/null; json_get_var t tunnel
 	ok_id "$t" || { echo '{"ok":false,"error":"bad tunnel"}'; return; }
 	f="/etc/openvpn/vr_${t:?}"
 	uci -q delete "openvpn.vr_$t"; uci -q commit openvpn
-	pkill -f "openvpn.*vr_$t\.ovpn" 2>/dev/null
+	# busybox here has no pkill
+	p="$(pgrep -f "openvpn.*vr_$t\.ovpn")"; [ -n "$p" ] && kill $p 2>/dev/null
 	/etc/init.d/openvpn reload >/dev/null 2>&1
 	rm -f "$f.ovpn" "$f.auth"
 	echo '{"ok":true}'
