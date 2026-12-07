@@ -13,7 +13,9 @@ selective VPN routing.
 - Simple pages for everyday settings; engineering pages behind the **Advanced** switch.
 - Internet: 5G and cable WAN on one page, 5G data plan (quota, renewal day, warn / block), auto-recovery.
 - Home network: device list, rename, fixed address, block internet per device; port forwarding; Wi‑Fi.
-- Ad blocking page; Traffic insights (DPI: applications, categories, devices, 24 h / 7 days).
+- Ad blocking page; Traffic insights (DPI: applications and sites, categories, devices, speed now,
+  today / yesterday / 7 days, search and filters; downloads through the hardware NAT are counted).
+- Overview: one Devices card (online now, what each device uses, speed, today) and a 24 h traffic chart.
 - Traffic priority by class (voice, video, games, bulk) instead of SQM.
 - Removed: Argon, vnStat, collectd/rrdtool graphs, nlbwmon, SQM UI, strongSwan, UPnP.
 

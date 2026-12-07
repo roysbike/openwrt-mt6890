@@ -6,6 +6,10 @@
 // State: /tmp/mt6890-dpi.json every 20 s (read by rpc luci.mt6890 dpi),
 // copied to flash hourly by mt6890-trafficdb; reloaded from there at start.
 // Download = other_bytes (remote -> client), upload = local_bytes.
+// HTTPS/QUIC flows without a known application are named by their site
+// (TLS SNI / HTTP Host, e.g. site.ozon.ru), at most 60 sites per client a day.
+// /tmp/mt6890-dpi-live.json: per client speed now and today, plus the whole
+// network's last 24 h in 15-minute steps (Overview).
 //
 // HW NAT: the PPE (hw_nat, PPE1 = modem path) takes busy downloads off the
 // CPU after the first packets, so netifyd and conntrack stop seeing their
@@ -82,9 +86,17 @@ function day(t) {
 	return sprintf('%04d-%02d-%02d', lt.year, lt.mon, lt.mday);
 }
 
+let metaPruned = 0;
 function prune(now) {
 	let ds = sort(keys(st.days));
 	while (length(ds) > KEEP_DAYS) delete st.days[shift(ds)];
+	/* labels of applications no longer in any day (sites come and go) */
+	if (now - metaPruned >= 3600) {
+		metaPruned = now;
+		let used = {};
+		for (let d, dm in st.days) for (let m, am in dm) for (let a in am) used[a] = 1;
+		for (let a in keys(st.meta)) if (!used[a] && substr(a, 0, 5) == 'site.') delete st.meta[a];
+	}
 	let lim = now - BUCKET * BUCKETS;
 	for (let k in keys(st.series)) if (+k < lim) delete st.series[k];
 }
@@ -98,11 +110,38 @@ function save(now) {
 	lastWrite = now;
 }
 
-function appKey(f) {
+/* the site a flow goes to, from the TLS SNI / HTTP Host / DNS answer:
+   'www.ozon.ru' -> 'ozon.ru', 'a.b.co.uk' -> 'b.co.uk' */
+const SLD2 = { co: 1, com: 1, net: 1, org: 1, gov: 1, ac: 1, edu: 1, ne: 1, or: 1, go: 1 };
+function siteOf(f) {
+	let h = lc(f.ssl?.client_sni || f.host_server_name || f.dns_host_name || '');
+	h = replace(h, /\.$/, '');
+	if (!match(h, /^[a-z0-9.-]+\.[a-z][a-z0-9-]+$/) || match(h, /\.(lan|local|arpa|home)$/)) return null;
+	let p = split(h, '.'), n = length(p);
+	let k = (n >= 3 && length(p[n - 1]) == 2 && SLD2[p[n - 2]]) ? 3 : 2;
+	return join('.', slice(p, n - k));
+}
+
+/* sites per client and day are capped; the rest stay under the protocol */
+const SITES_MAX = 60;
+function siteRoom(mac, key, now) {
+	let m = st.days[day(now)]?.[mac];
+	if (!m || m[key]) return true;
+	let n = 0;
+	for (let a in m) if (substr(a, 0, 5) == 'site.' && ++n >= SITES_MAX) return false;
+	return true;
+}
+
+function appKey(f, mac, now) {
 	if (f.detected_application && f.detected_application_name && f.detected_application_name != 'Unknown')
 		return [ f.detected_application_name, appcat[f.category?.application] || 'unclassified' ];
 	let p = f.detected_protocol_name || 'Unknown';
-	return [ 'proto.' + p, protocat[f.category?.protocol] || 'unclassified' ];
+	let pc = protocat[f.category?.protocol] || 'unclassified';
+	if (p == 'HTTP/S' || p == 'HTTP' || p == 'QUIC' || p == 'TLS') {
+		let s = siteOf(f);
+		if (s && siteRoom(mac, 'site.' + s, now)) return [ 'site.' + s, pc == 'unclassified' ? 'web' : pc ];
+	}
+	return [ 'proto.' + p, pc ];
 }
 
 function add(fl, down, up, now) {
@@ -210,6 +249,15 @@ function live(now) {
 			app: l ? l[2] : null, today: [ td, tu ], top: top,
 			cat: (l && st.meta[l[2]]) || st.meta[top] || null };
 	}
+	/* whole network, last 24 h in 96 quarter hours (oldest first) */
+	let q0 = int(now / 900) * 900 - 95 * 900, s24 = [];
+	for (let i = 0; i < 96; i++) push(s24, 0);
+	for (let b, v in st.series) {
+		let i = int((+b - q0) / 900);
+		if (i < 0 || i > 95) continue;
+		for (let c, n in v) s24[i] += n;
+	}
+	out.s24 = { t0: q0, step: 900, v: s24 };
 	let tmp = '/tmp/mt6890-dpi-live.json.tmp';
 	fs.writefile(tmp, sprintf('%J', out));
 	fs.rename(tmp, '/tmp/mt6890-dpi-live.json');
@@ -224,7 +272,7 @@ while ((line = fs.stdin.read('line')) != null && length(line)) {
 
 	if (m.type == 'flow' && f && m.internal) {
 		if (f.other_type != 'remote' || !f.local_mac) continue;
-		let k = appKey(f);
+		let k = appKey(f, uc(f.local_mac), now);
 		let fl = flows[f.digest];
 		if (!fl) fl = flows[f.digest] = { lb: 0, ob: 0 };
 		fl.mac = uc(f.local_mac); fl.ip = f.local_ip; fl.app = k[0]; fl.cat = k[1];

@@ -102,20 +102,28 @@ var OV_CSS = [
 	'.u-qa-row .u-action-ico svg{width:14px;height:14px}',
 	'.u-qa-row .u-action-label{font-size:12.5px!important;font-weight:600;margin:0!important;white-space:nowrap}',
 	'.u-ov-cards{margin-bottom:16px}',
-	/* fork: who uses the internet */
-	'.u-ov-talk{margin-top:16px}',
-	'.u-tk-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr);gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--u-line)}',
-	'.u-tk-row:first-child{border-top:0}',
-	'.u-tk-head{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--u-muted);padding:0 0 6px;border-top:0}',
-	'.u-tk-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-	'.u-tk-sub{font-size:12px;color:var(--u-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-	'.u-tk-app{display:flex;align-items:center;gap:6px;min-width:0}',
-	'.u-tk-app i{flex:none;width:8px;height:8px;border-radius:50%}',
-	'.u-tk-app span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-	'.u-tk-num{font-variant-numeric:tabular-nums;white-space:nowrap}',
-	'.u-tk-bar{height:3px;border-radius:2px;background:var(--u-accent);margin-top:4px;min-width:2px}',
-	'.u-tk-idle{color:var(--u-muted)}',
-	'@media (max-width:720px){.u-tk-row{grid-template-columns:minmax(0,1fr) auto}.u-tk-row>.u-tk-app,.u-tk-head>:nth-child(2),.u-tk-head>:nth-child(4),.u-tk-row>:nth-child(4){display:none}}'
+	/* fork: devices card - who is online and what they use (DPI + HW NAT) */
+	'.u-dv-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.5fr) minmax(0,.9fr);gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--u-line);font-size:13px}',
+	'.u-dv-row:first-child{border-top:0}',
+	'.u-dv-head{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--u-muted);padding:0 0 5px;border-top:0}',
+	'.u-dv-dev{display:flex;align-items:center;gap:8px;min-width:0}',
+	'.u-dv-dev>i{flex:none;width:8px;height:8px;border-radius:50%;background:#c3c9d2}',
+	'.u-dv-dev>i.on{background:#2fb565;box-shadow:0 0 0 3px rgba(47,181,101,.18)}',
+	'.u-dv-dev>div{min-width:0}',
+	'.u-dv-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.u-dv-sub,.u-dv-dim{font-size:12px;color:var(--u-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.u-dv-now{min-width:0}',
+	'.u-dv-app{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.u-dv-app i{flex:none;width:8px;height:8px;border-radius:2px}',
+	'.u-dv-rate{font-variant-numeric:tabular-nums;color:#1a8f4c;font-size:12px;white-space:nowrap}',
+	'.u-dv-bar{height:3px;border-radius:2px;background:#2fb565;margin-top:3px;min-width:2px}',
+	'.u-dv-num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}',
+	'.u-dv-foot{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:var(--u-muted)}',
+	'.u-spark{display:flex;align-items:flex-end;gap:1px;height:44px;margin-top:12px;border-bottom:1px solid var(--u-line)}',
+	'.u-spark i{flex:1;min-width:1px;background:var(--u-accent,#1d6fd1);opacity:.75;border-radius:1px 1px 0 0}',
+	'.u-spark i:hover{opacity:1}',
+	'.u-spark-ax{display:flex;justify-content:space-between;font-size:11px;color:var(--u-muted);margin-top:3px}',
+	'@media (max-width:720px){.u-dv-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.u-dv-row>:nth-child(3){display:none}}'
 ].join('\n');
 
 /* fork: per-device traffic from the DPI aggregator (mt6890-dpi) */
@@ -325,7 +333,8 @@ return view.extend({
 		var clientsCard = E('div', { 'class': 'u-card' }, [
 			E('div', { 'class': 'u-card-head' }, [
 				E('div', { 'class': 'u-card-ico' }, [ svgNode(ICO.users) ]),
-				E('div', { 'class': 'u-card-title' }, [ _('Clients') ])
+				E('div', { 'class': 'u-card-title' }, [ _('Devices') ]),
+				E('a', { 'href': L.url('admin/statistics/insights'), 'style': 'margin-left:auto;font-size:12.5px' }, [ _('Traffic insights') + ' →' ])
 			]),
 			E('div', { 'id': 'u-ov-clients' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
 		]);
@@ -362,7 +371,7 @@ return view.extend({
 					E('span', { 'class': 'u-tp-up' }, [ '\u2191 ' + _('Upload') ])
 				]),
 				tpRow(_('Peak'),          'u-ov-peak-rx', 'u-ov-peak-tx'),
-				tpRow(_('Last 24 h'),     'u-ov-24h-rx',  'u-ov-24h-tx'),
+				tpRow(_('Today'),         'u-ov-day-rx',  'u-ov-day-tx'),
 				tpRow(_('Since restart'), 'u-ov-tot-rx',  'u-ov-tot-tx')
 			]),
 			/* fork: 5G data used in the plan period (mt6890-datacap) */
@@ -371,6 +380,11 @@ return view.extend({
 				E('span', { 'id': 'u-ov-cap-v', 'style': 'grid-column:span 2;text-align:right;font-weight:600' }, [ '–' ])
 			]),
 			E('div', { 'class': 'u-meter', 'id': 'u-ov-cap-m', 'hidden': 'hidden', 'style': 'margin-top:6px' }, [ E('i', { 'style': 'transform:scaleX(0)' }) ]),
+			/* fork: whole network, last 24 h (DPI + hardware NAT counters) */
+			E('div', { 'id': 'u-ov-spark', 'hidden': 'hidden' }, [
+				E('div', { 'class': 'u-spark' }),
+				E('div', { 'class': 'u-spark-ax' }, [ E('span', [ _('24 h ago') ]), E('span', { 'class': 'u-spark-max' }), E('span', [ _('now') ]) ])
+			]),
 			E('div', { 'class': 'u-card-sub', 'id': 'u-ov-thru-sub', 'style': 'margin-top:10px' }, [ _('Measuring…') ])
 		]);
 
@@ -408,15 +422,6 @@ return view.extend({
 			   live figures (throughput beside clients) */
 			E('div', { 'class': 'u-grid u-ov-cards' }, [ ifaceCard, wifiCard, voipCard ]),
 			E('div', { 'class': 'u-grid u-ov-live' }, [ thruCard, clientsCard ]),
-			/* fork: which device uses the internet, and for what */
-			E('div', { 'class': 'u-card u-ov-talk', 'id': 'u-ov-talk-card', 'style': 'display:none' }, [
-				E('div', { 'class': 'u-card-head' }, [
-					E('div', { 'class': 'u-card-ico' }, [ svgNode(ICO.users) ]),
-					E('div', { 'class': 'u-card-title' }, [ _('Who uses the internet') ]),
-					E('a', { 'href': L.url('admin/statistics/insights'), 'style': 'margin-left:auto;font-size:12.5px' }, [ _('Traffic insights') + ' →' ])
-				]),
-				E('div', { 'id': 'u-ov-talk' }, [ E('div', { 'class': 'u-card-sub' }, [ _('Loading…') ]) ])
-			])
 		].filter(Boolean));
 
 		/* keep a handle so updates can resolve tiles even before LuCI
@@ -477,55 +482,88 @@ return view.extend({
 		return root;
 	},
 
-	/* fork: 'Who uses the internet' - devices by current speed, with the
-	   application they use now and their traffic today (DPI + HW NAT bytes) */
+	/* fork: per-device traffic now and today, the 24 h sparkline and the
+	   'Today' row of the throughput card, from the DPI aggregator */
 	updateTalkers: function() {
-		var self = this;
-		var card = (this.root || document).querySelector('#u-ov-talk-card');
-		var box = card && card.querySelector('#u-ov-talk');
-		if (!box) return;
+		var self = this, q = this.root || document;
 		/* labels and colours of the Traffic insights page, if installed */
 		if (!self._dpiLib) self._dpiLib = L.resolveDefault(L.require('mt6890.dpi'), null);
-		return Promise.all([
-			L.resolveDefault(callDpiLive(), {}),
-			L.resolveDefault(callHints2(), {}),
-			self._dpiLib
-		]).then(function(r) {
-			var live = (r[0] || {}).live, hints = r[1] || {};
-			return (function(lib) {
-				if (!live || !live.clients) { card.style.display = 'none'; return; }
-				card.style.display = '';
-				var label = lib ? lib.appLabel : function(k) { return String(k || '').replace(/^(netify|proto)\./, ''); };
-				var color = lib ? function(c) { return lib.cat(c)[1]; } : function() { return '#9aa5b1'; };
-				var hint = function(mac) { return hints[mac] || hints[mac.toLowerCase()] || {}; };
-				var list = Object.keys(live.clients).map(function(mac) {
-					var c = live.clients[mac], h = hint(mac);
-					return { mac: mac, name: h.name || c.ip || mac, ip: c.ip, now: (c.down || 0) + (c.up || 0), c: c };
-				}).filter(function(x) { return x.now > 125 || (x.c.today[0] + x.c.today[1]) > 1048576; });
-				list.sort(function(a, b) { return (b.now - a.now) || ((b.c.today[0] + b.c.today[1]) - (a.c.today[0] + a.c.today[1])); });
-				var max = Math.max.apply(null, list.map(function(x) { return x.now; }).concat([ 1 ]));
-				box.innerHTML = '';
-				if (!list.length) { box.appendChild(E('div', { 'class': 'u-card-sub' }, [ _('No traffic yet today.') ])); return; }
-				box.appendChild(E('div', { 'class': 'u-tk-row u-tk-head' }, [
-					E('div', [ _('Device') ]), E('div', [ _('Using now') ]), E('div', [ _('Speed now ↓ / ↑') ]), E('div', [ _('Today ↓ / ↑') ]) ]));
-				list.slice(0, 8).forEach(function(x) {
-					var c = x.c, active = x.now > 125, app = active ? c.app : c.top;
-					box.appendChild(E('div', { 'class': 'u-tk-row' }, [
-						E('div', { 'style': 'min-width:0' }, [
-							E('div', { 'class': 'u-tk-name' }, [ x.name ]),
-							E('div', { 'class': 'u-tk-sub' }, [ x.name !== x.ip ? (x.ip || '') : '' ]) ]),
-						E('div', { 'class': 'u-tk-app' + (active ? '' : ' u-tk-idle') }, app ? [
-							E('i', { 'style': 'background:' + color(c.cat) }), E('span', [ label(app) + (active ? '' : ' · ' + _('today')) ]) ] : [ '-' ]),
-						E('div', { 'style': 'min-width:0' }, [
-							E('div', { 'class': 'u-tk-num' + (active ? '' : ' u-tk-idle') }, [ active ? tkRate(c.down) + " / " + tkRate(c.up) : _('idle') ]),
-							E('div', { 'class': 'u-tk-bar', 'style': 'width:' + Math.max(2, Math.round(100 * x.now / max)) + '%' + (active ? '' : ';opacity:0') }) ]),
-						E('div', { 'class': 'u-tk-num' }, [ tkBytes(c.today[0]) + " / " + tkBytes(c.today[1]) ])
-					]));
+		return Promise.all([ L.resolveDefault(callDpiLive(), {}), self._dpiLib ]).then(function(r) {
+			var live = (r[0] || {}).live, lib = r[1];
+			self._live = live && live.clients ? live : null;
+			self._lib = lib;
+			if (!self._live) { self.paintDevices(); return; }
+			var td = 0, tu = 0;
+			Object.keys(live.clients).forEach(function(m) { var t = live.clients[m].today || [ 0, 0 ]; td += t[0]; tu += t[1]; });
+			var dr = q.querySelector('#u-ov-day-rx'), dt = q.querySelector('#u-ov-day-tx');
+			if (dr) { dr.textContent = tkBytes(td); dr.title = _('All devices today, counted by the router'); }
+			if (dt) dt.textContent = tkBytes(tu);
+			var sp = q.querySelector('#u-ov-spark'), s24 = live.s24;
+			if (sp && s24 && s24.v) {
+				var max = Math.max.apply(null, s24.v.concat([ 1 ]));
+				var bar = sp.querySelector('.u-spark');
+				bar.innerHTML = '';
+				s24.v.forEach(function(v, i) {
+					var t = new Date((s24.t0 + i * s24.step) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+					bar.appendChild(E('i', { 'style': 'height:' + Math.max(v ? 2 : 0, 100 * v / max) + '%', 'title': t + ' · ' + tkBytes(v) }));
 				});
-				if (list.length > 8) box.appendChild(E('div', { 'class': 'u-card-sub', 'style': 'padding-top:8px' }, [
-					E('a', { 'href': L.url('admin/statistics/insights') }, [ _('and %d more').format(list.length - 8) ]) ]));
-			})(r[2]);
+				sp.querySelector('.u-spark-max').textContent = _('peak %s / 15 min').format(tkBytes(max));
+				sp.hidden = false;
+			}
+			self.paintDevices();
 		});
+	},
+
+	/* one list: devices the router knows (Wi-Fi signal or wired) joined
+	   with what each one uses now and today */
+	paintDevices: function() {
+		var box = (this.root || document).querySelector('#u-ov-clients');
+		var list = this._clientList;
+		if (!box || !list) return;
+		var live = (this._live || {}).clients || {}, lib = this._lib;
+		var label = lib ? lib.appLabel : function(k) { return String(k || '').replace(/^(netify|proto|site)\./, ''); };
+		var color = lib ? function(c) { return lib.cat(c)[1]; } : function() { return '#9aa5b1'; };
+		var seen = {}, rows = list.map(function(c) {
+			seen[c.mac] = true;
+			var l = live[c.mac] || {};
+			return { c: c, l: l, now: (l.down || 0) + (l.up || 0), today: l.today ? l.today[0] + l.today[1] : 0 };
+		});
+		/* devices with traffic that the host hints do not list (e.g. left) */
+		Object.keys(live).forEach(function(mac) {
+			if (seen[mac]) return;
+			var l = live[mac];
+			rows.push({ c: { name: l.ip || mac, ip: '', mac: mac, sub: '', kind: 'gone' }, l: l, now: (l.down || 0) + (l.up || 0), today: l.today ? l.today[0] + l.today[1] : 0 });
+		});
+		rows.sort(function(a, b) {
+			var aa = a.now > 125, ba = b.now > 125;
+			if (aa != ba) return aa ? -1 : 1;
+			if (aa) return b.now - a.now;
+			return (b.today - a.today) || String(a.c.name).localeCompare(String(b.c.name));
+		});
+		var max = Math.max.apply(null, rows.map(function(x) { return x.now; }).concat([ 1 ]));
+		var active = rows.filter(function(x) { return x.now > 125; }).length;
+		var shown = rows.slice(0, Math.max(8, Math.min(active, 12)));
+		box.innerHTML = '';
+		if (!rows.length) { box.appendChild(E('div', { 'class': 'u-card-sub' }, [ _('No known clients') ])); return; }
+		box.appendChild(E('div', { 'class': 'u-dv-row u-dv-head' }, [ E('div', [ _('Device') ]), E('div', [ _('Now') ]), E('div', { 'class': 'u-dv-num' }, [ _('Today') ]) ]));
+		shown.forEach(function(x) {
+			var c = x.c, l = x.l, on = x.now > 125, app = on ? l.app : l.top;
+			var where = [ c.ip, c.kind == 'wifi' || c.kind == 'mesh' ? c.sub : (c.kind == 'other' ? _('cable, or Wi-Fi asleep') : '') ].filter(Boolean).join(' · ');
+			box.appendChild(E('div', { 'class': 'u-dv-row', 'title': c.mac }, [
+				E('div', { 'class': 'u-dv-dev' }, [ E('i', { 'class': on ? 'on' : '' }), E('div', [
+					E('div', { 'class': 'u-dv-name' }, [ String(c.name).replace(/\.lan$/, '') ]), E('div', { 'class': 'u-dv-sub' }, [ where || '\u00a0' ]) ]) ]),
+				E('div', { 'class': 'u-dv-now' }, on ? [
+					E('div', { 'class': 'u-dv-app' }, app ? [ E('i', { 'style': 'background:' + color(l.cat) }), label(app) ] : [ '–' ]),
+					E('div', { 'class': 'u-dv-rate' }, [ '↓ ' + tkRate(l.down) + '  ↑ ' + tkRate(l.up) ]),
+					E('div', { 'class': 'u-dv-bar', 'style': 'width:' + Math.max(2, Math.round(100 * x.now / max)) + '%' }) ]
+					: [ E('div', { 'class': 'u-dv-dim' }, [ app ? _('idle · mostly %s').format(label(app)) : _('idle') ]) ]),
+				E('div', { 'class': 'u-dv-num' + (x.today ? '' : ' u-dv-dim') }, [ x.today ? tkBytes(x.today) : '–' ])
+			]));
+		});
+		box.appendChild(E('div', { 'class': 'u-dv-foot' }, [
+			E('span', [ _('%d online now · %d known').format(active, rows.length) ]),
+			rows.length > shown.length ? E('a', { 'href': L.url('admin/network/home') }, [ _('all %d devices →').format(rows.length) ]) : ''
+		]));
 	},
 
 	/* fork: fill the VoIP card from luci.sipgw status */
@@ -778,34 +816,16 @@ return view.extend({
 			rec.s = rec.s.filter(function(x) { return x[0] >= cutoff; });
 		}
 
-		/* 24h window: delta from the oldest snapshot within 24h (else oldest we have) */
-		var since = nowS - 86400, base = null;
-		for (var i = 0; i < rec.s.length; i++) { if (rec.s[i][0] >= since) { base = rec.s[i]; break; } }
-		if (!base && rec.s.length) base = rec.s[0];
-		var winH = base ? Math.max(0, (nowS - base[0]) / 3600) : 0;
-		var d24rx = base ? Math.max(0, rx - base[1]) : 0;
-		var d24tx = base ? Math.max(0, tx - base[2]) : 0;
+		/* fork: the 'Today' row and the 24 h chart come from the router
+		   (updateTalkers), not from this browser's samples */
 
 		try { localStorage.setItem(key, JSON.stringify(rec)); } catch (e) {}
 
 		/* paint the stat rows */
 		set('#u-ov-peak-rx', rec.peakRx > 0 ? fmtRate(rec.peakRx) + ' Mbps' : '–');
 		set('#u-ov-peak-tx', rec.peakTx > 0 ? fmtRate(rec.peakTx) + ' Mbps' : '–');
-		set('#u-ov-24h-rx', base ? fmtBytes(d24rx) : '–');
-		set('#u-ov-24h-tx', base ? fmtBytes(d24tx) : '–');
 		set('#u-ov-tot-rx', fmtBytes(rx));
 		set('#u-ov-tot-tx', fmtBytes(tx));
-
-		/* annotate the 24h row with the real window length until it reaches 24h */
-		var row24 = q.querySelector('#u-ov-24h-rx');
-		row24 = row24 && row24.parentNode;
-		if (row24) {
-			var lbl = row24.querySelector('.u-tp-label');
-			if (lbl) lbl.textContent = (winH >= 23.5) ? _('Last 24 h')
-				: (winH >= 1) ? _('Last %d h').format(Math.round(winH))
-				: _('Last 24 h');
-			row24.title = base ? _('Measured over the last %s hours').format(winH.toFixed(1)) : '';
-		}
 
 		if (subEl) subEl.textContent = (this._wanName || dev) + (dev !== this._wanName ? ' \u00b7 ' + dev : '');
 	},
@@ -902,20 +922,8 @@ return view.extend({
 			list.sort(function(a, b) {
 				return (rank[a.kind] - rank[b.kind]) || (b.signal - a.signal) || String(a.name).localeCompare(String(b.name));
 			});
-			box.innerHTML = '';
-			if (!list.length) { box.appendChild(E('div', { 'class': 'u-card-sub' }, [ _('No known clients') ])); return; }
-			var wireless = list.filter(function(c) { return c.kind !== 'other'; });
-			/* Wi-Fi stations first (strongest first), then other hosts: six rows,
-			   or up to ten when more stations are connected; the rest are counted */
-			var shown = list.slice(0, Math.max(6, Math.min(wireless.length, 10)));
-			shown.forEach(function(c) {
-				box.appendChild(E('div', { 'class': 'u-kv' }, [
-					E('span', { 'class': 'k', 'title': c.mac }, [ E('span', { 'class': 'u-dot up' }), c.name ]),
-					E('span', { 'class': 'v' }, [ [ c.ip, c.sub ].filter(Boolean).join(' · ') ])
-				]));
-			});
-			if (list.length > shown.length)
-				box.appendChild(E('div', { 'class': 'u-card-sub', 'style': 'margin-top:8px' }, [ _('+%d more · %d total').format(list.length - shown.length, list.length) ]));
+			self._clientList = list;
+			self.paintDevices();
 		});
 	},
 

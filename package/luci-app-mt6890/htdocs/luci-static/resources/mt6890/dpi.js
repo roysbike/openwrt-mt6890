@@ -53,6 +53,8 @@ var NAMES = {
 };
 
 function appLabel(k) {
+	k = String(k || '');
+	if (k.indexOf('site.') == 0) return k.substr(5);
 	if (k.indexOf('proto.') == 0) {
 		var p = k.substr(6);
 		return { 'HTTP/S': _('Web (HTTPS)'), 'TLS': _('Encrypted (TLS)'), 'QUIC': _('Encrypted (QUIC)') }[p] || p;
@@ -61,11 +63,15 @@ function appLabel(k) {
 	return NAMES[n] || n.replace(/[-_]/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
 }
 
+/* a site seen by its name only (no application signature) */
+function isSite(k) { return String(k || '').indexOf('site.') == 0; }
+
 function cat(c) { return CAT[c] || [ (c || 'other').replace(/-/g, ' '), '#9aa5b1' ]; }
 
 return baseclass.extend({
 	CAT: CAT,
 	NAMES: NAMES,
 	appLabel: appLabel,
+	isSite: isSite,
 	cat: cat
 });
