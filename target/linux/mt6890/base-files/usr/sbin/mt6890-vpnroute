@@ -18,6 +18,8 @@
 DIR=/etc/mt6890-vpnroute
 CH=mt6890_vpnroute
 MASK=0xf0000
+# set by sing-box (mt6890-vless) on its own connections to the VPN servers
+SELF_MARK=0x100000
 MAXDOM=400
 
 valid_net() { echo "$1" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$'; }
@@ -93,6 +95,8 @@ stop() {
 		iptables -w -t ${t%%:*} -D ${t##*:} -j $CH 2>/dev/null
 		iptables -w -t ${t%%:*} -F $CH 2>/dev/null; iptables -w -t ${t%%:*} -X $CH 2>/dev/null
 	done
+	iptables -w -t mangle -D OUTPUT -j ${CH}_out 2>/dev/null
+	iptables -w -t mangle -F ${CH}_out 2>/dev/null; iptables -w -t mangle -X ${CH}_out 2>/dev/null
 	for s in $(ipset list -n 2>/dev/null | grep -E '^vr_|^vpnroute_'); do ipset destroy "$s" 2>/dev/null; done
 	return 0
 }
@@ -128,16 +132,24 @@ apply() {
 	rm -f /tmp/vpnroute.restore
 
 	iptables -w -t mangle -N $CH
+	iptables -w -t mangle -N ${CH}_out
 	iptables -w -t nat -N $CH
 	iptables -w -N $CH
+	# the router's own traffic too (Asterisk to a SIP provider, the Telegram
+	# bot), except the VPN clients' own connections: sing-box marks them
+	# $SELF_MARK, OpenVPN talks to its server outside the lists anyway
+	iptables -w -t mangle -A ${CH}_out -m mark --mark $SELF_MARK/$SELF_MARK -j RETURN
+	iptables -w -t mangle -A ${CH}_out -o lo -j RETURN
 	# specific groups first, then broad ones; the first match wins
 	for kind in n d b; do
 		for t in $TUNNELS; do
 			n=$(tunnel_num "$t"); mark=$(printf '0x%x' $((n << 16)))
 			iptables -w -t mangle -A $CH -i br-lan -m mark --mark 0/$MASK -m set --match-set vr_${kind}_$t dst -j MARK --set-xmark $mark/$MASK
+			iptables -w -t mangle -A ${CH}_out -m mark --mark 0/$MASK -m set --match-set vr_${kind}_$t dst -j MARK --set-xmark $mark/$MASK
 		done
 	done
 	iptables -w -t mangle -I PREROUTING 1 -j $CH
+	iptables -w -t mangle -I OUTPUT 1 -j ${CH}_out
 	iptables -w -t nat -I POSTROUTING 1 -j $CH
 	iptables -w -I FORWARD 1 -j $CH
 

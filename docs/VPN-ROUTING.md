@@ -39,6 +39,11 @@ Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
   - LAN packets get the mark of the **first** matching set, in the order
     specific → names → broad, so Telegram keeps its own VPN even if a country
     list contains its networks.
+  - The router's own traffic is marked the same way (mangle OUTPUT), e.g.
+    Asterisk registering with a SIP provider that only accepts Russian
+    addresses, or the Telegram bot. sing-box marks its own connections to
+    the VPN servers `0x100000`, and those are skipped, so a server whose
+    address is on a list cannot loop into its own tunnel.
   - Each table has a default route via the VPN device, plus MASQUERADE and
     forward accept rules.
 - If a VPN is down, its table is empty and its services go direct, or are

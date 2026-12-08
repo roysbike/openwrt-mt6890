@@ -159,7 +159,10 @@ function config() {
 		log: { level: 'warn', timestamp: false },
 		dns: { servers: [ { type: 'local', tag: 'local' } ] },
 		inbounds: [], outbounds: [ { type: 'direct', tag: 'direct' } ],
-		route: { rules: [], final: 'direct', auto_detect_interface: true, default_domain_resolver: 'local' },
+		/* default_mark 0x100000: VPN routing leaves these connections alone
+		   (no loop when a server's address is on one of its lists) */
+		route: { rules: [], final: 'direct', auto_detect_interface: true, default_domain_resolver: 'local',
+			default_mark: 1048576 },
 		experimental: { clash_api: { external_controller: '127.0.0.1:9095', secret: '' } }
 	};
 	let used = {}, n = 0, active = 0, per = {};
