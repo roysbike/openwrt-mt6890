@@ -36,6 +36,9 @@ start_service() {
 	local lamp
 	config_get_bool lamp fxs mwi_lamp 0
 	[ "$vm" = 1 ] && mbox="-m 1@sipgw" && [ "$lamp" = 1 ] && mbox="$mbox -L"
+	# echo canceller (libspeexdsp), on unless fxs.echo_cancel=0
+	local aec
+	config_get_bool aec fxs echo_cancel 1
 
 	mkdir -p /tmp/ap_speech; touch /tmp/ap_speech/speech.config
 	[ -e /etc/audio ] || ln -s "$V/etc/audio" /etc/audio
@@ -63,7 +66,7 @@ start_service() {
 	procd_open_instance bridge
 	# the SLIC library blocks in ql_slic_init() until audio-ctrl-service has
 	# made its FIFOs, so wait for them (procd starts instances together)
-	procd_set_param command /bin/sh -c 'i=0; while [ ! -p /tmp/audio_ctrl_service/speech_flow_upper_rcv ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sleep 2; exec /usr/sbin/sipgw-fxs "$@"' sipgw-fxs -e "$ext" -p "$port" -t "$tmo" -C "$cid" $mbox
+	procd_set_param command /bin/sh -c 'i=0; while [ ! -p /tmp/audio_ctrl_service/speech_flow_upper_rcv ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sleep 2; exec /usr/sbin/sipgw-fxs "$@"' sipgw-fxs -e "$ext" -p "$port" -t "$tmo" -C "$cid" -E "$aec" $mbox
 	procd_set_param env LD_LIBRARY_PATH="$V/lib" SIPGW_FXS_SECRET="$secret" TZ="$(cat /etc/TZ 2>/dev/null)"
 	procd_set_param respawn 3600 5 0
 	procd_set_param term_timeout 2

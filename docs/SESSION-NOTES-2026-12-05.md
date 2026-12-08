@@ -346,3 +346,14 @@ UniWRT's dark mode and still look the same under CPE.
 - SMS sending: stock `stoneoim_sms` imported with its stock libs into `/usr/lib/mt6890-sms`
   (docs/SMS.md, scripts/import-stock.sh).
 - Telephony switch: off stops and disables asterisk and the FXS bridge.
+
+### 17.4 Echo cancellation on the analog line (2026-12-08)
+The 2-wire hybrid returns part of the earpiece signal into the mouthpiece, so
+the far end heard itself. The DXS101 library exposes no line echo canceller,
+so `sipgw-fxs` runs libspeexdsp (loaded with dlopen) at 8 kHz: MDF echo
+canceller, 20 ms frames, 256 ms tail (hybrid + our ~40-80 ms playback queue),
+plus the preprocessor's residual echo suppression (-45 dB, -15 dB while the
+near end talks) and light noise suppression. The reference is the frame
+written to the earpiece in the previous round, which always precedes its
+echo. Off with `uci set sipgw.fxs.echo_cancel=0` (passes `-E 0`); without
+libspeexdsp the bridge runs as before. Verified by a 301 -> 310 call: no echo.

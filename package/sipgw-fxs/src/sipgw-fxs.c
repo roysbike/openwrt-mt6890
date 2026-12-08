@@ -271,6 +271,49 @@ static int as_send(int fd, int kind, const void *p, int len)
 	return ok ? 0 : -1;
 }
 
+/* ---------------------------------------------------------------- echo canceller
+   The 2-wire line returns part of what we play to the earpiece back into
+   the mouthpiece (hybrid echo), so the far end hears itself. libspeexdsp's
+   echo canceller (MDF) plus its residual echo suppressor remove it at
+   8 kHz. Loaded with dlopen: no headers needed, and without the library
+   (or with -E 0) the bridge runs as before. */
+#define AEC_FRAME (PERIOD / 2)       /* 20 ms at 8 kHz */
+#define AEC_TAIL  2048               /* 256 ms: hybrid + our playback queue */
+static int opt_aec = 1;
+static struct {
+	void *(*echo_init)(int, int);
+	void (*echo_cancel)(void *, const int16_t *, const int16_t *, int16_t *);
+	int (*echo_ctl)(void *, int, void *);
+	void (*echo_free)(void *);
+	void *(*pp_init)(int, int);
+	int (*pp_ctl)(void *, int, void *);
+	int (*pp_run)(void *, int16_t *);
+	void (*pp_free)(void *);
+} spx;
+static int spx_load(void)
+{
+	static int state;                 /* 0 untried, 1 ok, -1 missing */
+	void *h;
+	if (state) return state > 0;
+	state = -1;
+	h = dlopen("libspeexdsp.so.1", RTLD_NOW);
+	if (!h) { logm(LOG_WARNING, "echo canceller off: %s", dlerror()); return 0; }
+	spx.echo_init = dlsym(h, "speex_echo_state_init");
+	spx.echo_cancel = dlsym(h, "speex_echo_cancellation");
+	spx.echo_ctl = dlsym(h, "speex_echo_ctl");
+	spx.echo_free = dlsym(h, "speex_echo_state_destroy");
+	spx.pp_init = dlsym(h, "speex_preprocess_state_init");
+	spx.pp_ctl = dlsym(h, "speex_preprocess_ctl");
+	spx.pp_run = dlsym(h, "speex_preprocess_run");
+	spx.pp_free = dlsym(h, "speex_preprocess_state_destroy");
+	if (!spx.echo_init || !spx.echo_cancel || !spx.echo_ctl || !spx.echo_free ||
+	    !spx.pp_init || !spx.pp_ctl || !spx.pp_run || !spx.pp_free) {
+		logm(LOG_WARNING, "echo canceller off: libspeexdsp lacks symbols"); return 0;
+	}
+	state = 1;
+	return 1;
+}
+
 /* ---------------------------------------------------------------- audio thread */
 static volatile int audio_run;
 static pthread_t audio_th;
@@ -279,10 +322,32 @@ static void *audio_loop(void *arg)
 {
 	int pfd, cfd;
 	int16_t cap[PERIOD * 2], play[PERIOD * 2], down[PERIOD / 2], in8[PERIOD / 2 + 1];
+	int16_t ref[AEC_FRAME], clean[AEC_FRAME];
 	static int16_t last;
 	int i, shifted = 0;
 	long shift_score = 0;
+	void *aec = NULL, *pp = NULL;
 	(void)arg;
+
+	memset(ref, 0, sizeof(ref));
+	if (opt_aec && spx_load()) {
+		int rate = 8000, on = 1, sup = -45, sup_act = -15, ns = -15;
+		aec = spx.echo_init(AEC_FRAME, AEC_TAIL);
+		pp = aec ? spx.pp_init(AEC_FRAME, rate) : NULL;
+		if (aec && pp) {
+			spx.echo_ctl(aec, 24 /* SPEEX_ECHO_SET_SAMPLING_RATE */, &rate);
+			spx.pp_ctl(pp, 24 /* SPEEX_PREPROCESS_SET_ECHO_STATE */, aec);
+			spx.pp_ctl(pp, 20 /* SET_ECHO_SUPPRESS (dB) */, &sup);
+			spx.pp_ctl(pp, 22 /* SET_ECHO_SUPPRESS_ACTIVE (dB) */, &sup_act);
+			spx.pp_ctl(pp, 0 /* SET_DENOISE */, &on);
+			spx.pp_ctl(pp, 18 /* SET_NOISE_SUPPRESS (dB) */, &ns);
+			logm(LOG_INFO, "echo canceller on (%d ms tail)", AEC_TAIL / 8);
+		} else {
+			if (pp) spx.pp_free(pp);
+			if (aec) spx.echo_free(aec);
+			aec = pp = NULL;
+		}
+	}
 
 	FILE *dump = getenv("SIPGW_FXS_DUMP") ? fopen(getenv("SIPGW_FXS_DUMP"), "wb") : NULL;
 
@@ -324,6 +389,13 @@ static void *audio_loop(void *arg)
 			if (shifted) { a = (int16_t)((uint16_t)a << 1); b = (int16_t)((uint16_t)b << 1); }
 			down[i] = (int16_t)((a + b) / 2);
 		}
+		/* remove the echo of what went to the earpiece (ref = the frame
+		   written last round, still ahead of its echo: causal) */
+		if (aec) {
+			spx.echo_cancel(aec, down, ref, clean);
+			spx.pp_run(pp, clean);
+			memcpy(down, clean, sizeof(down));
+		}
 		if (as_fd >= 0) as_send(as_fd, AS_AUDIO, down, sizeof(down));
 		if (dump) fwrite(cap, 4, PERIOD, dump);   /* raw 16 kHz stereo, debugging */
 
@@ -337,6 +409,7 @@ static void *audio_loop(void *arg)
 			play[4 * i + 2] = play[4 * i + 3] = b;
 		}
 		last = in8[PERIOD / 2];
+		memcpy(ref, in8 + 1, sizeof(ref));
 		x.buf = play; x.frames = PERIOD;
 		if (ioctl(pfd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x) < 0) {
 			if (errno == EPIPE) { ioctl(pfd, SNDRV_PCM_IOCTL_PREPARE); continue; }
@@ -344,6 +417,8 @@ static void *audio_loop(void *arg)
 		}
 	}
 out:
+	if (pp) spx.pp_free(pp);
+	if (aec) spx.echo_free(aec);
 	if (dump) fclose(dump);
 	pcm_close(pfd);
 	pcm_close(cfd);
@@ -717,7 +792,7 @@ int main(int argc, char **argv)
 	int c, one = 1;
 	struct sockaddr_in a = { .sin_family = AF_INET };
 
-	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:Ld")) != -1) {
+	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:LdE:")) != -1) {
 		switch (c) {
 		case 'e': opt_ext = optarg; break;
 		case 'u': opt_ami_user = optarg; break;
@@ -729,8 +804,9 @@ int main(int argc, char **argv)
 		case 'm': opt_mbox = optarg; break;
 		case 'L': opt_lamp = 1; break;
 		case 'd': opt_debug = 1; break;
+		case 'E': opt_aec = atoi(optarg); break;
 		default:
-			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-d]\n"
+			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-E 0|1] [-d]\n"
 				"AMI secret is read from $SIPGW_FXS_SECRET\n");
 			return 2;
 		}
