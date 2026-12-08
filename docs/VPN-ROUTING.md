@@ -81,10 +81,10 @@ OpenVPN config.
 | failover | several servers → `urltest`: every minute each is timed against `gstatic.com/generate_204`, the fastest that answers is used; a dead one is left at the next check (measured: 30 s), open connections move too |
 | `/usr/sbin/mt6890-vless update` | fetch + parse (`/usr/libexec/mt6890-vless/gen.uc`) into `/etc/mt6890-vless/servers.json` (mode 600, kept on upgrade) |
 | firewall | `INPUT -i sb_+ ACCEPT`: sing-box's TUN stack hands connections to its own listener on that device (input policy is DROP) |
-| binary | sing-box built by `scripts/build-sing-box.sh` with only `with_utls,with_clash_api`, stored xz-compressed (~8 MB) and unpacked to RAM (~35 MB) |
+| binary | sing-box built by `scripts/build-sing-box.sh` with only `with_utls,with_clash_api,with_quic`, stored xz-compressed (~9 MB) and unpacked to RAM (~35 MB) |
 
-Not supported by this build: Hysteria2 (needs QUIC) and the `xhttp` transport
-(not in sing-box); such servers are listed greyed out or skipped.
+Supported: VLESS (TCP/Reality, WS, gRPC, HTTPUpgrade), Trojan, Hysteria2 (QUIC).
+Not supported: the `xhttp` transport (not in sing-box); such servers are listed greyed out.
 
 ## Limits
 

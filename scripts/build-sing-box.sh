@@ -4,7 +4,7 @@
 #   scripts/build-sing-box.sh <out.xz>
 #
 # Only what the router uses is compiled in: VLESS/Trojan/VMess/Shadowsocks
-# outbounds (core), Reality + uTLS (with_utls), TUN with the system stack
+# outbounds (core), Hysteria2 (with_quic), Reality + uTLS (with_utls), TUN with the system stack
 # (core), and the Clash API for the status page (with_clash_api). The binary
 # (~35 MB) is unpacked to RAM at start by /etc/init.d/mt6890-vless.
 # Needs: git, go (GOTOOLCHAIN=auto fetches the version sing-box asks for), xz.
@@ -19,7 +19,7 @@ if [ ! -f "$SRC/go.mod" ]; then
 fi
 BIN="$(mktemp)"
 (cd "$SRC" && GOTOOLCHAIN=auto GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
-	go build -trimpath -tags with_utls,with_clash_api \
+	go build -trimpath -tags with_utls,with_clash_api,with_quic \
 	-ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION" \
 	-o "$BIN" ./cmd/sing-box)
 mkdir -p "$(dirname "$OUTXZ")"

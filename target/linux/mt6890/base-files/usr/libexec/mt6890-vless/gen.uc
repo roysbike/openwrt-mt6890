@@ -13,7 +13,7 @@ import { cursor } from 'uci';
 
 const SERVERS = '/etc/mt6890-vless/servers.json';
 const RUN = '/tmp/mt6890-vless';
-const KINDS = { vless: 1, trojan: 1, vmess: 1, shadowsocks: 1 };
+const KINDS = { vless: 1, trojan: 1, vmess: 1, shadowsocks: 1, hysteria2: 1 };
 
 function unb64(s) {
 	s = replace(s, /[\r\n\t ]/g, '');
@@ -80,11 +80,24 @@ function tls(q, host) {
 	return t;
 }
 
+/* hysteria2://auth@host:port/?sni=&insecure=&obfs=salamander&obfs-password=&mport=#name */
+function hy2(m, q) {
+	let o = { type: 'hysteria2', server: m[3], server_port: +m[4], password: urldec(m[2]),
+		_name: urldec(substr(m[6] ?? '#', 1)),
+		tls: { enabled: true, server_name: q.sni || q.peer || m[3], alpn: [ 'h3' ] } };
+	if (q.insecure == '1' || q.allowInsecure == '1') o.tls.insecure = true;
+	if (q.obfs == 'salamander') o.obfs = { type: 'salamander', password: q['obfs-password'] || '' };
+	if (q.mport && match(q.mport, /^[0-9,-]+$/))
+		o.server_ports = map(split(q.mport, ','), r => replace(r, '-', ':'));
+	return o;
+}
+
 /* vless://uuid@host:port?params#name, trojan://pass@host:port?params#name */
 function link(l) {
-	let m = match(l, /^(vless|trojan):\/\/([^@]+)@\[?([^\]\/?#]+?)\]?:([0-9]+)\/?(\?[^#]*)?(#.*)?$/);
+	let m = match(l, /^(vless|trojan|hysteria2|hy2):\/\/([^@]+)@\[?([^\]\/?#]+?)\]?:([0-9]+)\/?(\?[^#]*)?(#.*)?$/);
 	if (!m) return null;
 	let q = query(substr(m[5] ?? '?', 1));
+	if (m[1] == 'hysteria2' || m[1] == 'hy2') return hy2(m, q);
 	let o = { type: m[1], server: m[3], server_port: +m[4], _name: urldec(substr(m[6] ?? '#', 1)) };
 	if (m[1] == 'vless') {
 		o.uuid = urldec(m[2]);
