@@ -52,6 +52,33 @@ Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
 - WireGuard or any other tunnel works too: set the VPN's device to `wg0`, `tun0`,
   etc.
 
+## VLESS from a subscription (Remnawave and others)
+
+A VPN can also be a set of VLESS servers from a subscription instead of an
+OpenVPN config.
+
+1. Paste the subscription link under **VLESS subscription** and press **Fetch servers**.
+   - The router asks as a sing-box client first; Remnawave then answers with a sing-box config.
+   - Otherwise it reads `vless://` / `trojan://` links, plain or base64.
+   - The list is refreshed every night (04:20).
+2. On a VPN card press **VLESS (subscription)** and tick **locations**.
+   - A location is a server name without its trailing number or `NEW`:
+     `🇩🇪 Germany 1…5` → `🇩🇪 Germany`, `🏳️ Reserve [TOP] 2` → `🏳️ Reserve [TOP]`.
+   - Every server of a ticked location is used, including ones the panel adds later.
+   - Single servers can be ticked as well.
+3. Send groups to that VPN as usual.
+
+| Piece | What it does |
+|---|---|
+| `/etc/init.d/mt6890-vless` | runs sing-box (`/tmp/mt6890-vless`), one TUN device `sb_<vpn>` per VLESS VPN; starts whenever a VLESS VPN has servers, so the page can show delays |
+| failover | several servers → `urltest`: every minute each is timed against `gstatic.com/generate_204`, the fastest that answers is used; a dead one is left at the next check (measured: 30 s), open connections move too |
+| `/usr/sbin/mt6890-vless update` | fetch + parse (`/usr/libexec/mt6890-vless/gen.uc`) into `/etc/mt6890-vless/servers.json` (mode 600, kept on upgrade) |
+| firewall | `INPUT -i sb_+ ACCEPT`: sing-box's TUN stack hands connections to its own listener on that device (input policy is DROP) |
+| binary | sing-box built by `scripts/build-sing-box.sh` with only `with_utls,with_clash_api`, stored xz-compressed (~8 MB) and unpacked to RAM (~35 MB) |
+
+Not supported by this build: Hysteria2 (needs QUIC) and the `xhttp` transport
+(not in sing-box); such servers are listed greyed out or skipped.
+
 ## Limits
 
 - IPv4 only: the LAN has no routed IPv6.

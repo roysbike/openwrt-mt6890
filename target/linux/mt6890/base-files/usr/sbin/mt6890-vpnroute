@@ -73,6 +73,12 @@ dev_of() { # device option -> real device name
 	json_load "$(ubus call network.interface."$d" status 2>/dev/null)" 2>/dev/null && json_get_var l3 l3_device
 	echo "$l3"
 }
+# a VLESS tunnel's device is made by sing-box (/etc/init.d/mt6890-vless)
+tun_dev() { # <tunnel> -> device option
+	local ty d
+	config_get ty "$1" type
+	if [ "$ty" = vless ]; then echo "sb_$1"; else config_get d "$1" device; echo "$d"; fi
+}
 dev_up() { [ -n "$1" ] && ip link show "$1" 2>/dev/null | grep -q "<[^>]*UP"; }
 
 stop() {
@@ -137,7 +143,7 @@ apply() {
 
 	for t in $TUNNELS; do
 		n=$(tunnel_num "$t"); mark=$(printf '0x%x' $((n << 16)))
-		config_get name "$t" device; config_get_bool ks "$t" killswitch 0
+		name="$(tun_dev "$t")"; config_get_bool ks "$t" killswitch 0
 		dev="$(dev_of "$name")"
 		ip rule add fwmark $mark/$MASK table $((200+n)) prio $((1500+n))
 		if dev_up "$dev"; then
@@ -181,7 +187,7 @@ resolve() {
 st_tunnel() {
 	local t="$1" name dev d n mark up=0 pk
 	valid_id "$t" || return 0
-	config_get name "$t" name "$t"; config_get dev "$t" device
+	config_get name "$t" name "$t"; dev="$(tun_dev "$t")"
 	d="$(dev_of "$dev")"; dev_up "$d" && up=1
 	n=$(tunnel_num "$t"); mark=$(printf '0x%x' $((n << 16)))
 	pk=$(iptables -w -t mangle -L $CH -v -x -n 2>/dev/null | awk -v m="$mark/$MASK" 'index($0, "MARK xset " m) {s += $1} END {print s + 0}')

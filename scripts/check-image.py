@@ -99,6 +99,7 @@ def main():
             'usr/sbin/mt6890-safetest', 'usr/sbin/sipgw-fxs', 'etc/init.d/sipgw', 'etc/init.d/sipgw-fxs',
             'usr/libexec/sipgw/generate.sh', 'usr/libexec/rpcd/luci.sipgw', 'usr/libexec/rpcd/luci.mt6890',
             'usr/libexec/rpcd/luci.vpnroute', 'usr/libexec/mt6890-telegram/tg.uc',
+            'usr/sbin/mt6890-vless', 'usr/libexec/mt6890-vless/gen.uc', 'usr/lib/mt6890-vless/sing-box.xz',
             'www/luci-static/resources/view/mt6890/vpnroute.js', 'www/luci-static/resources/view/mt6890/internet.js',
             'www/luci-static/resources/view/sipgw/stats.js', 'www/luci-static/resources/view/uniwrt/overview.js',
             'usr/share/ucode/luci/template/themes/uniwrt/header.ut', 'usr/share/luci/menu.d/luci-app-sipgw.json',
@@ -118,7 +119,7 @@ def main():
         for p in ['luci-app-statistics', 'collectd', 'strongswan', 'luci-theme-argon', 'vnstat2', 'nlbwmon']:
             check(('Package: %s\n' % p) not in status, 'package %s removed' % p)
         rcd = os.listdir(os.path.join(root, 'etc/rc.d'))
-        for s in ['sipgw', 'mt6890-vpnroute', 'mt6890-datacap', 'mt6890-telegram', 'network', 'mt6890-modem']:
+        for s in ['sipgw', 'mt6890-vpnroute', 'mt6890-vless', 'mt6890-datacap', 'mt6890-telegram', 'network', 'mt6890-modem']:
             check(any(x[3:] == s and x[0] == 'S' for x in rcd), 'service %s enabled' % s)
         for s in ['collectd', 'nlbwmon', 'swanctl', 'vnstat']:
             check(not any(x[3:] == s for x in rcd), 'service %s gone' % s)

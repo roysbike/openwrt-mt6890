@@ -29,6 +29,8 @@ selective VPN routing.
 ### Routing and notifications
 - VPN routing: several OpenVPN tunnels, ready groups from public lists (Russia, Telegram, WhatsApp, Discord,
   Meet, Zoom, X, TikTok, Google), own ASNs / networks / domains, kill switch, weekly list updates.
+- VLESS tunnels from a subscription (Remnawave etc.): pick locations per VPN, servers follow the panel,
+  automatic failover to the fastest server that answers (sing-box, unpacked to RAM).
 - Telegram bot: SMS, missed calls, voicemail with the recording as a voice message, daily or weekly status report.
 - SMS page: read and send.
 

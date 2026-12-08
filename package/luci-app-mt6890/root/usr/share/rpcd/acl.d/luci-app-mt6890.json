@@ -315,7 +315,8 @@
     "read": {
       "ubus": {
         "luci.vpnroute": [
-          "status"
+          "status",
+          "vless_status"
         ]
       },
       "uci": [
@@ -327,7 +328,8 @@
         "luci.vpnroute": [
           "update",
           "ovpn_save",
-          "ovpn_remove"
+          "ovpn_remove",
+          "vless_update"
         ]
       },
       "uci": [

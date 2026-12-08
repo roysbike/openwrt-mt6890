@@ -4,6 +4,8 @@
 #   update                                  refresh the lists now (background)
 #   ovpn_save {tunnel,config,user,pass}     store a pasted .ovpn for a tunnel
 #   ovpn_remove {tunnel}                    stop and delete that connection
+#   vless_status                            VLESS servers, server in use per tunnel
+#   vless_update                            fetch the subscription now (background)
 . /usr/share/libubox/jshn.sh
 
 ok_id() { echo "$1" | grep -qE '^[a-z0-9_]{1,12}$'; }
@@ -62,7 +64,7 @@ ovpn_remove() {
 }
 
 case "$1" in
-list) echo '{"status":{},"update":{},"ovpn_save":{"tunnel":"str","config":"str","user":"str","pass":"str"},"ovpn_remove":{"tunnel":"str"}}' ;;
+list) echo '{"status":{},"update":{},"ovpn_save":{"tunnel":"str","config":"str","user":"str","pass":"str"},"ovpn_remove":{"tunnel":"str"},"vless_status":{},"vless_update":{}}' ;;
 call)
 	case "$2" in
 	status) /usr/sbin/mt6890-vpnroute status ;;
@@ -70,6 +72,9 @@ call)
 	update) ( sleep 6; /usr/sbin/mt6890-vpnroute update ) >/dev/null 2>&1 </dev/null & echo '{"ok":true}' ;;
 	ovpn_save) ovpn_save ;;
 	ovpn_remove) ovpn_remove ;;
+	vless_status) /usr/sbin/mt6890-vless status 2>/dev/null || echo '{}' ;;
+	# after the LuCI apply has committed the link
+	vless_update) ( sleep 6; /usr/sbin/mt6890-vless update; /etc/init.d/mt6890-vless restart ) >/dev/null 2>&1 </dev/null & echo '{"ok":true}' ;;
 	*) echo '{"error":"unknown method"}' ;;
 	esac ;;
 esac

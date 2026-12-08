@@ -10,7 +10,8 @@
 #   3. remove image/packages-remove.txt, install image/packages-add.txt from
 #      the official OpenWrt feeds (host opkg of the SDK, --offline-root)
 #   4. build sipgw-fxs with the SDK toolchain, stage the repo's files
-#      (scripts/stage-fork-files.sh), enable the fork's services
+#      (scripts/stage-fork-files.sh), add the VLESS client
+#      (scripts/build-sing-box.sh, needs go), enable the fork's services
 #   5. stamp the version, repack squashfs (xz, 256 KiB blocks) and UBI
 #      (256 KiB PEB, 4 KiB pages, volumes rootfs + rootfs_data autoresize),
 #      pad to the 64 MiB slot
@@ -127,6 +128,11 @@ CC="$TC/bin/aarch64-openwrt-linux-musl-gcc"
 log "staging the fork's files"
 sh "$REPO/scripts/stage-fork-files.sh" "$R" "$REPO" "$FXS"
 
+log "building the VLESS client (sing-box)"
+SBXZ="$CACHE/sing-box-${SING_BOX_VERSION:-1.14.8}.xz"
+[ -s "$SBXZ" ] || bash "$REPO/scripts/build-sing-box.sh" "$SBXZ"
+install -D -m 0644 "$SBXZ" "$R/usr/lib/mt6890-vless/sing-box.xz"
+
 # enable the fork's services like an image build's postinst does
 enable() {
 	local s="$1" f="$R/etc/init.d/$1" st sp
@@ -138,7 +144,7 @@ enable() {
 	return 0
 }
 for s in sipgw sipgw-fxs asterisk netifyd mt6890-datacap mt6890-dpi mt6890-ethwan mt6890-qos \
-	mt6890-telegram mt6890-trafficdb mt6890-vpnroute; do enable "$s"; done
+	mt6890-telegram mt6890-trafficdb mt6890-vpnroute mt6890-vless; do enable "$s"; done
 # services of removed packages
 for s in collectd luci_statistics miniupnpd nlbwmon vnstat swanctl; do rm -f "$R"/etc/rc.d/[SK][0-9][0-9]"$s"; done
 

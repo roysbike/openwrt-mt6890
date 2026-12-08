@@ -4,6 +4,7 @@
 /srv/sipgw-cdr/
 /srv/sipgw-voicemail/
 /etc/mt6890-vpnroute/
+/etc/mt6890-vless/
 /etc/mt6890-datacap.state
 /etc/openvpn/
 /etc/mt6890-telegram/

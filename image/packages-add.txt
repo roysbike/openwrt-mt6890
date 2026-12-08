@@ -27,3 +27,5 @@ asterisk-sounds
 alsa-utils
 # Traffic insights (DPI)
 netifyd
+# VLESS tunnels: unpacks the sing-box binary to RAM
+xz

@@ -18,6 +18,8 @@ var callStatus = rpc.declare({ object: 'luci.vpnroute', method: 'status', expect
 var callUpdate = rpc.declare({ object: 'luci.vpnroute', method: 'update' });
 var callSave = rpc.declare({ object: 'luci.vpnroute', method: 'ovpn_save', params: [ 'tunnel', 'config', 'user', 'pass' ] });
 var callRemove = rpc.declare({ object: 'luci.vpnroute', method: 'ovpn_remove', params: [ 'tunnel' ] });
+var callVless = rpc.declare({ object: 'luci.vpnroute', method: 'vless_status', expect: { '': {} } });
+var callVlessUpdate = rpc.declare({ object: 'luci.vpnroute', method: 'vless_update' });
 
 var CONF = 'mt6890-vpnroute';
 
@@ -39,6 +41,11 @@ var CSS = [
 	'.vr-group{margin:16px 0 2px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--u-text-3,#6b7686)}',
 	'.vr-ta{width:100%;min-height:80px;font-family:monospace;font-size:12.5px}',
 	'.vr-card details{margin-top:8px}.vr-card summary{cursor:pointer;font-size:13px;color:var(--u-accent,#1677ff)}',
+	'.vr-srv{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px}',
+	'.vr-srv span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.vr-srv em{font-style:normal;font-size:12px;color:var(--u-text-3,#6b7686);white-space:nowrap}',
+	'.vr-srv.vr-now span{font-weight:650}.vr-srv.vr-na{opacity:.5}',
+	'.vr-type{display:flex;gap:6px;margin:4px 0 8px}.vr-type button{flex:1}',
 	'@media(max-width:640px){.vr-row{flex-wrap:wrap}.vr-row .vr-n{text-align:left;min-width:0}.vr-row select{min-width:0;width:100%}}'
 ].join('\n');
 
@@ -57,7 +64,50 @@ function freeDevice() {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ uci.load(CONF), L.resolveDefault(callStatus(), {}) ]);
+		return Promise.all([ uci.load(CONF), L.resolveDefault(callStatus(), {}), L.resolveDefault(callVless(), {}) ]);
+	},
+
+	/* locations of the subscription (servers grouped by name: '🇩🇪 Germany 1…5'
+	   -> '🇩🇪 Germany'), plus single servers; the tunnel uses every server of
+	   the ticked locations, so servers added or removed in the panel follow */
+	vlessBox: function(t, vl) {
+		var id = t['.name'], cs = L.toArray(t.country), picked = L.toArray(t.server), ts = (vl.tunnels || {})[id] || {};
+		var srv = vl.servers || [], groups = vl.groups || [];
+		if (!srv.length)
+			return E('div', { 'class': 'vr-sub' }, [ _('No servers yet: paste the subscription link under "VLESS subscription" below and press Fetch servers.') ]);
+		var now = E('div', { 'class': 'vr-sub vr-vnow', 'style': 'margin:2px 0 6px' }, [ this.nowText(ts) ]);
+		var locs = groups.map(function(g) {
+			return E('label', { 'class': 'vr-srv' }, [
+				E('input', { 'type': 'checkbox', 'value': g.name, 'checked': cs.indexOf(g.name) >= 0 ? '' : null, 'data-vless-country': id }),
+				E('span', { 'title': g.name }, [ g.name ]),
+				E('em', [ _('%d servers').format(g.servers) ]) ]);
+		});
+		var singles = srv.map(function(o) {
+			var d = (ts.delay || {})[o.name];
+			return E('label', { 'class': 'vr-srv' + (ts.now == o.name ? ' vr-now' : '') + (o.unsupported ? ' vr-na' : ''), 'data-name': o.name }, [
+				E('input', { 'type': 'checkbox', 'value': o.name, 'checked': picked.indexOf(o.name) >= 0 ? '' : null,
+					'disabled': o.unsupported ? '' : null, 'data-vless-server': id }),
+				E('span', { 'title': o.name }, [ o.name ]),
+				E('em', [ o.unsupported ? _('not supported (%s)').format(o.unsupported) : this.delayText(d, ts.now == o.name) ]) ]);
+		}, this);
+		return E('div', { 'class': 'vr-srvlist', 'data-vless': id }, [
+			now,
+			E('div', { 'class': 'vr-sub', 'style': 'margin-bottom:4px' }, [ _('Tick locations: every server of a location is used, the fastest one that answers is picked, and a server that stops answering is left within a minute. Servers the panel adds to a location later are used too.') ])
+		].concat(locs, [
+			E('details', { 'open': picked.length ? '' : null }, [ E('summary', [ _('Single servers and their delays') ]) ].concat(singles))
+		]));
+	},
+
+	delayText: function(d, inUse) {
+		var x = d ? d + ' ms' : (d === 0 ? _('no answer') : '');
+		return inUse ? _('in use') + (x ? ' · ' + x : '') : x;
+	},
+
+	nowText: function(ts) {
+		if (!ts.servers) return _('No server picked yet.');
+		if (!ts.now) return _('%d servers, starting…').format(ts.servers);
+		var d = (ts.delay || {})[ts.now];
+		return _('In use: %s').format(ts.now) + (d ? ' · ' + d + ' ms' : '') + (ts.servers > 1 ? ' · ' + _('%d servers in reserve').format(ts.servers - 1) : '');
 	},
 
 	tunnelState: function(t, st) {
@@ -69,9 +119,9 @@ return view.extend({
 		return t.killswitch == '1' ? [ _('Down: its services blocked'), 'vr-bad' ] : [ _('Down: its services go direct'), 'vr-warn' ];
 	},
 
-	tunnelCard: function(t, st) {
-		var self = this, id = t['.name'];
-		st = st || {};
+	tunnelCard: function(t, st, vl) {
+		var self = this, id = t['.name'], isV = t.type == 'vless';
+		st = st || {}; vl = vl || {};
 		var state = this.tunnelState(t, st);
 		var name = E('input', { 'class': 'cbi-input-text', 'value': t.name || id, 'data-tunnel': id, 'data-field': 'name' });
 		var dev = E('input', { 'class': 'cbi-input-text', 'style': 'width:7em', 'value': t.device || '', 'data-tunnel': id, 'data-field': 'device' });
@@ -90,9 +140,14 @@ return view.extend({
 				E('div', [ E('div', { 'class': 'vr-big' }, [ String((st.networks || 0) + (st.addresses || 0)) ]), E('div', { 'class': 'vr-sub' }, [ _('destinations') ]) ]),
 				E('div', [ E('div', { 'class': 'vr-big' }, [ String(st.packets || 0) ]), E('div', { 'class': 'vr-sub' }, [ _('packets sent') ]) ])
 			]),
-			E('div', { 'class': 'vr-sub' }, [ st.ovpn ? _('OpenVPN to %s, device %s').format(st.remote || '?', t.device) : _('No VPN yet: add an OpenVPN config, or set the device of a VPN made under Advanced.') ]),
-			st.log ? E('pre', { 'style': 'font-size:11px;white-space:pre-wrap;margin:6px 0 0;opacity:.75' }, [ st.log ]) : '',
-			E('details', { 'open': st.ovpn ? null : '' }, [
+			E('div', { 'class': 'vr-type' }, [
+				E('button', { 'class': 'btn ' + (isV ? '' : 'cbi-button-action'), 'click': function(ev) { ev.preventDefault(); self.setType(id, ''); } }, [ _('OpenVPN / other') ]),
+				E('button', { 'class': 'btn ' + (isV ? 'cbi-button-action' : ''), 'click': function(ev) { ev.preventDefault(); self.setType(id, 'vless'); } }, [ _('VLESS (subscription)') ])
+			]),
+			isV ? this.vlessBox(t, vl) : '',
+			isV ? '' : E('div', { 'class': 'vr-sub' }, [ st.ovpn ? _('OpenVPN to %s, device %s').format(st.remote || '?', t.device) : _('No VPN yet: add an OpenVPN config, or set the device of a VPN made under Advanced.') ]),
+			!isV && st.log ? E('pre', { 'style': 'font-size:11px;white-space:pre-wrap;margin:6px 0 0;opacity:.75' }, [ st.log ]) : '',
+			isV ? '' : E('details', { 'open': st.ovpn ? null : '' }, [
 				E('summary', [ st.ovpn ? _('Replace the OpenVPN config') : _('Add an OpenVPN config (.ovpn)') ]),
 				E('div', { 'style': 'margin-top:8px' }, [ file ]),
 				E('div', { 'style': 'margin-top:6px' }, [ conf ]),
@@ -116,7 +171,7 @@ return view.extend({
 				])
 			]),
 			E('details', [ E('summary', [ _('Settings') ]),
-				E('div', { 'class': 'vr-row' }, [ E('span', { 'class': 'vr-name' }, [ _('Device'), E('small', [ _('tunNN for the OpenVPN config here; wg0, tun0… for a VPN set up under Advanced.') ]) ]), dev ]),
+				isV ? '' : E('div', { 'class': 'vr-row' }, [ E('span', { 'class': 'vr-name' }, [ _('Device'), E('small', [ _('tunNN for the OpenVPN config here; wg0, tun0… for a VPN set up under Advanced.') ]) ]), dev ]),
 				E('label', { 'class': 'vr-row' }, [ ks, E('span', { 'class': 'vr-name' }, [ _('Kill switch'), E('small', [ _('Block its services while this VPN is down, instead of sending them direct.') ]) ]) ]),
 				E('button', { 'class': 'btn cbi-button-negative', 'style': 'margin-top:6px', 'click': function() {
 					if (!confirm(_('Delete the VPN "%s"? Its services are switched off.').format(t.name || id))) return;
@@ -153,10 +208,33 @@ return view.extend({
 		return E('div', [ row, custom ]);
 	},
 
+	/* switch a tunnel between OpenVPN/other device and VLESS: keeps the
+	   other inputs, saves and applies */
+	setType: function(id, ty) {
+		if ((uci.get(CONF, id, 'type') || '') == ty) return;
+		this.collect();
+		uci.set(CONF, id, 'type', ty || null);
+		return uci.save().then(function() { return ui.changes.apply(true); });
+	},
+
 	/* inputs -> uci, then apply; the router downloads new lists a few
 	   seconds after the commit and applies the routing */
 	saveAll: function() {
+		this.collect();
+		return uci.save().then(function() { return callUpdate(); }).then(function() { return ui.changes.apply(true); });
+	},
+
+	collect: function() {
 		var root = document.getElementById('vr-root');
+		var sub = root.querySelector('#vr-sub');
+		if (sub) uci.set(CONF, 'main', 'vless_sub', sub.value.trim() || null);
+		root.querySelectorAll('[data-vless]').forEach(function(box) {
+			var picked = [], cs = [];
+			box.querySelectorAll('[data-vless-server]').forEach(function(cb) { if (cb.checked) picked.push(cb.value); });
+			box.querySelectorAll('[data-vless-country]').forEach(function(cb) { if (cb.checked) cs.push(cb.value); });
+			uci.set(CONF, box.dataset.vless, 'server', picked.length ? picked : null);
+			uci.set(CONF, box.dataset.vless, 'country', cs.length ? cs : null);
+		});
 		uci.set(CONF, 'main', 'enabled', root.querySelector('#vr-on').checked ? '1' : '0');
 		root.querySelectorAll('[data-tunnel]').forEach(function(el) {
 			var v = el.type == 'checkbox' ? (el.checked ? '1' : '0') : el.value.trim();
@@ -181,16 +259,41 @@ return view.extend({
 				uci.set(CONF, id, 'domain', dom.length ? dom : null);
 			}
 		});
-		return uci.save().then(function() { return callUpdate(); }).then(function() { return ui.changes.apply(true); });
+	},
+
+	vlessSection: function(vl) {
+		var self = this, url = uci.get(CONF, 'main', 'vless_sub') || '';
+		var inp = E('input', { 'class': 'cbi-input-password', 'type': 'password', 'id': 'vr-sub', 'style': 'flex:1;min-width:0',
+			'value': url, 'placeholder': 'https://panel.example.com/sub/…', 'autocomplete': 'off' });
+		var n = (vl.servers || []).length, bad = (vl.servers || []).filter(function(o) { return o.unsupported; }).length;
+		return E('div', { 'class': 'cbi-section' }, [
+			E('h3', { 'style': 'margin:0 0 6px' }, [ _('VLESS subscription') ]),
+			E('div', { 'class': 'vr-sub', 'style': 'margin-bottom:8px' }, [ _('Subscription link from Remnawave (or any panel that gives vless:// / trojan:// links or a sing-box config). The router fetches the servers and refreshes them every night; pick servers for each VLESS connection above.') ]),
+			E('div', { 'style': 'display:flex;gap:8px;align-items:center' }, [ inp,
+				E('button', { 'class': 'btn', 'click': function(ev) { ev.preventDefault(); inp.type = inp.type == 'password' ? 'text' : 'password'; } }, [ _('Show') ]),
+				E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
+					if (!/^https?:\/\//.test(inp.value.trim())) return ui.addNotification(null, E('p', [ _('Paste the subscription link (https://…) first.') ]), 'warning');
+					ev.currentTarget.disabled = true;
+					self.collect();
+					return uci.save().then(function() { return callVlessUpdate(); }).then(function() {
+						ui.addNotification(null, E('p', [ _('Fetching the servers; the page reloads in a few seconds.') ]), 'info');
+						return ui.changes.apply(true);
+					});
+				} }, [ _('Fetch servers') ])
+			]),
+			E('div', { 'class': 'vr-sub', 'style': 'margin-top:6px' }, [ n
+				? _('%d servers, updated %s').format(n, ago(vl.updated)) + (bad ? ' · ' + _('%d not supported by the router (xhttp etc.)').format(bad) : '') + (vl.running ? ' · ' + _('sing-box running') : '')
+				: url ? _('No servers fetched yet.') : '' ])
+		]);
 	},
 
 	render: function(data) {
-		var self = this, st = data[1] || {};
+		var self = this, st = data[1] || {}, vl = data[2] || {};
 		var tunnels = uci.sections(CONF, 'tunnel');
 		var tst = st.tunnels || {}, sst = st.services || {};
 
 		var on = E('input', { 'type': 'checkbox', 'id': 'vr-on', 'checked': uci.get(CONF, 'main', 'enabled') == '1' ? '' : null });
-		var grid = E('div', { 'class': 'vr-grid' }, tunnels.map(function(t) { return self.tunnelCard(t, tst[t['.name']]); }));
+		var grid = E('div', { 'class': 'vr-grid' }, tunnels.map(function(t) { return self.tunnelCard(t, tst[t['.name']], vl); }));
 
 		poll.add(function() {
 			return L.resolveDefault(callStatus(), {}).then(function(r) {
@@ -202,8 +305,22 @@ return view.extend({
 					var big = card.querySelectorAll('.vr-big');
 					big[0].textContent = String((s.networks || 0) + (s.addresses || 0)); big[1].textContent = String(s.packets || 0);
 				});
+			}).then(function() { return L.resolveDefault(callVless(), null); }).then(function(v) {
+				if (!v || !v.tunnels) return;
+				/* a subscription fetched in the background since the page was drawn */
+				if ((v.updated || 0) != (vl.updated || 0) && (v.servers || []).length) return location.reload();
+				grid.querySelectorAll('[data-vless]').forEach(function(box) {
+					var ts = v.tunnels[box.dataset.vless] || {};
+					box.querySelector('.vr-vnow').textContent = self.nowText(ts);
+					box.querySelectorAll('.vr-srv[data-name]').forEach(function(row) {
+						var n = row.dataset.name, now = ts.now == n;
+						if (row.classList.contains('vr-na')) return;
+						row.classList.toggle('vr-now', now);
+						row.querySelector('em').textContent = self.delayText((ts.delay || {})[n], now);
+					});
+				});
 			});
-		}, 10);
+		}, 5);
 
 		var groups = {}, order = [];
 		uci.sections(CONF, 'service').forEach(function(s) {
@@ -241,8 +358,9 @@ return view.extend({
 					} }, [ _('Add VPN…') ])
 				]),
 				grid,
-				E('p', { 'class': 'vr-sub', 'style': 'margin-top:10px' }, [ _('Any OpenVPN service works: download its .ovpn file for a server in the right country and add it to the card. The router uses each VPN only for the services sent to it, never for all traffic.') ])
+				E('p', { 'class': 'vr-sub', 'style': 'margin-top:10px' }, [ _('A VPN is either an OpenVPN config (.ovpn) or servers from a VLESS subscription. The router uses each VPN only for the services sent to it, never for all traffic.') ])
 			]),
+			this.vlessSection(vl),
 			E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'style': 'display:flex;justify-content:space-between;align-items:center' }, [
 					E('h3', { 'style': 'margin:0' }, [ _('What goes where') ]),
