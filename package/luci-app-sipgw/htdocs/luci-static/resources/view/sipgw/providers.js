@@ -159,6 +159,15 @@ return view.extend({
 		o.validate = function(id, v) { return (!v || /^[0-9*#+]+$/.test(v)) ? true : _('Digits only'); };
 		uci.sections('sipgw', 'trunk').forEach(function(t) { if (t.role == 'pbx') o.depends({ role: 'provider', inbound: t['.name'] }); });
 
+		o = s.taboption('account', form.ListValue, 'fxs_ring', _('Ring on the analog phone'),
+			_('A different ring rhythm per provider, so you know who is calling before you pick up. Calls between phones on the router use the standard ring.'));
+		o.modalonly = true;
+		o.depends({ role: 'provider', inbound: '' });
+		o.value('', _('Standard (long rings)'));
+		o.value('double', _('Double (ring-ring, pause)'));
+		o.value('triple', _('Triple (three short rings)'));
+		o.value('short', _('Short, then long'));
+
 		o = s.taboption('advanced', form.ListValue, 'transport', _('Transport'),
 			_('TLS encrypts signalling and is rarely blocked by mobile operators; UDP is plain text.'));
 		o.value('tls', _('TLS (encrypted)'));

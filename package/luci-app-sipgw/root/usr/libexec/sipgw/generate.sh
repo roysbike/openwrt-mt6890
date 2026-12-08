@@ -232,6 +232,9 @@ add_trunk() {
 	config_get label "$s" label
 	config_get inbound "$s" inbound
 	config_get innum "$s" inbound_number
+	local fxsring
+	config_get fxsring "$s" fxs_ring
+	case "$fxsring" in double|triple|short) ;; *) fxsring="" ;; esac
 	config_get match "$s" match
 	case "$mode" in register|peer|account) ;; *) mode=register ;; esac
 	case "$role" in provider|pbx) ;; *) role=provider ;; esac
@@ -378,6 +381,7 @@ exten => _[+0-9a-zA-Z].,1,Set(__SIPGW_DID=\${EXTEN})
 [sipgw-ring-$s]
 exten => s,1,NoOp(inbound via $s from \${CALLERID(all)} to \${SIPGW_DID})
  same => n,Set(__SIPGW_VIA=$(printf '%s' "${label:-$s}" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-15))
+ same => n,Set(__SIPGW_RING=$fxsring)
 EOF
 	if [ -n "$pbx" ]; then
 		# number sent to the PBX: fixed, else the dialled number (DID), else the account login
@@ -524,7 +528,7 @@ config_foreach add_route route
 		echo "[sipgw-fxs-in]"
 		echo "; ring the analog phone: sipgw-fxs rings on the event and redirects"
 		echo "; this channel to 'answer' when the handset is lifted"
-		echo "exten => s,1,UserEvent(FxsRing,Chan: \${CHANNEL},Num: \${CALLERID(num)},CName: \${CALLERID(name)},Via: \${SIPGW_VIA})"
+		echo "exten => s,1,UserEvent(FxsRing,Chan: \${CHANNEL},Num: \${CALLERID(num)},CName: \${CALLERID(name)},Via: \${SIPGW_VIA},Ring: \${SIPGW_RING})"
 		echo " same => n,Ringing()"
 		echo " same => n,Wait(120)"
 		echo " same => n,Hangup()"

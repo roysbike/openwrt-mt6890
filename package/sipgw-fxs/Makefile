@@ -23,7 +23,7 @@ define Package/sipgw-fxs/description
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -o $(PKG_BUILD_DIR)/sipgw-fxs ./src/sipgw-fxs.c $(TARGET_LDFLAGS) -lpthread -ldl -lm
+	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -o $(PKG_BUILD_DIR)/sipgw-fxs ./src/sipgw-fxs.c $(TARGET_LDFLAGS) -rdynamic -lpthread -ldl -lm
 	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -o $(PKG_BUILD_DIR)/pcmtest ./src/pcmtest.c $(TARGET_LDFLAGS) -lm
 endef
 

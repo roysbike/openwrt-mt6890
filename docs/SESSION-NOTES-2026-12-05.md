@@ -367,3 +367,28 @@ noise gate (pauses are not lifted), soft limiter above 24000. The AEC
 reference is the processed frame, so echo cancellation sees what is played.
 Off with `uci set sipgw.fxs.agc=0` (`-G 0`). Verified: whisper over Zadarma
 is now clearly audible on the handset.
+
+### 17.6 Distinctive ring per provider (2026-12-08)
+Each SIP account has "Ring on the analog phone" (Standard, Double, Triple,
+Short-then-long). The dialplan passes it in the FxsRing UserEvent (`Ring:`
+header); the bridge exports `DxsRingCadenceInit` (`-rdynamic`), which the
+vendor library calls through its GOT, rewrites the cadence bits (50 ms per
+bit, MSB first) and calls the real function. Not yet confirmed by a test
+call on the handset (caller ID with the shorter first pause included).
+
+## 18. VLESS tunnels and own groups (2026-12-09)
+- Per-site speed limit: not feasible with hw_nat on (PPE1 binds the flow
+  at once; deleting the entry re-binds; ACK pacing is erratic). Shelved
+  in git stash `speed-limit-attempt`.
+- VLESS/Trojan/Hysteria2 from a subscription via sing-box 1.14.8
+  (`with_utls,with_clash_api,with_quic`, xz on flash, unpacked to RAM),
+  one TUN `sb_<vpn>` per VPN, locations = server name without number,
+  urltest failover (30 s measured), average delay per location on the page.
+- Fixes found on the device: INPUT must accept `sb_+` (TUN stack listener,
+  input policy DROP); procd must watch config.json to restart on changes.
+- Own groups ("Add my group…"), and groups apply to the router's own
+  traffic (mangle OUTPUT; sing-box marks its connections 0x100000).
+- Live setup: Telegram + WhatsApp via the Netherlands location, 2ip.ru and
+  the SIP provider's network (AS216236) via the Russia location (Hysteria2).
+  Some RU sites (gosuslugi) refuse that exit; "white" servers exit in FI and
+  drop some RU sites.

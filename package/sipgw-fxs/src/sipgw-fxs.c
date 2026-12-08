@@ -89,6 +89,44 @@ static int (*slic_set_cid)(int type, const char *num, const char *name);
 
 static int evpipe[2] = { -1, -1 };
 
+/* ---------------------------------------------------------------- ring cadence
+   ql_slic_set_ring(1) fills a cadence (40-byte bit mask, one bit = 50 ms,
+   plus the number of bits used; stock: 1 s on, 4 s off) and calls
+   DxsRingCadenceInit() through the library's GOT. This program exports a
+   function of that name (linked with -rdynamic), so the library's call
+   lands here: for a distinctive ring we rewrite the mask, then call the
+   library's own DxsRingCadenceInit. Everything else (caller ID between
+   rings, stop on off-hook) stays the library's. */
+struct ring_cad { uint8_t bits[40]; uint32_t nbits; };
+static int (*real_cad_init)(uint8_t dxs, uint8_t line, struct ring_cad *c);
+static const char *ring_want = "";    /* pattern for the next ring(1) */
+static const struct { const char *name; const uint8_t on_off[8]; } ring_pats[] = {
+	/* durations in 50 ms steps: on, off, on, off, ... (0 ends) */
+	{ "double", { 8, 4, 8, 40 } },              /* 0.4 0.2 0.4 2.0 s */
+	{ "triple", { 6, 4, 6, 4, 6, 54 } },        /* 0.3 0.2 0.3 0.2 0.3 2.7 s */
+	{ "short",  { 4, 4, 16, 36 } },             /* 0.2 0.2 0.8 1.8 s */
+};
+__attribute__((visibility("default")))
+int DxsRingCadenceInit(uint8_t dxs, uint8_t line, struct ring_cad *c)
+{
+	size_t i, k;
+	if (!real_cad_init) return -1;
+	for (i = 0; c && ring_want[0] && i < sizeof(ring_pats) / sizeof(ring_pats[0]); i++) {
+		uint32_t bit = 0;
+		if (strcmp(ring_want, ring_pats[i].name)) continue;
+		memset(c->bits, 0, sizeof(c->bits));
+		for (k = 0; k < 8 && ring_pats[i].on_off[k]; k++) {
+			int n;
+			for (n = 0; n < ring_pats[i].on_off[k] && bit < 320; n++, bit++)
+				if (!(k & 1)) c->bits[bit >> 3] |= (uint8_t)(0x80 >> (bit & 7));
+		}
+		c->nbits = bit;
+		logm(LOG_INFO, "ring cadence %s (%u x 50 ms)", ring_want, (unsigned)bit);
+		break;
+	}
+	return real_cad_init(dxs, line, c);
+}
+
 static void slic_cb(struct slic_event *ev)
 {
 	unsigned char m[2] = { (unsigned char)ev->type, ev->dtmf };
@@ -106,6 +144,7 @@ static int slic_load(void)
 	SYM(slic_set_tone, "ql_slic_set_tone");
 	SYM(slic_set_ring, "ql_slic_set_ring");
 	SYM(slic_set_cid, "ql_slic_set_cid");
+	SYM(real_cad_init, "DxsRingCadenceInit");   /* the library's own */
 #undef SYM
 	return 0;
 }
@@ -739,10 +778,13 @@ static void on_ami_msg(char *m)
 	}
 	if (!strcmp(ev, "UserEvent") && hdr(m, "UserEvent", v, sizeof(v)) && !strcmp(v, "FxsRing")) {
 		char chan[160] = "", num[64] = "", name[64] = "", via[64] = "";
+		static char rpat[16];
 		hdr(m, "Chan", chan, sizeof(chan));
 		hdr(m, "Num", num, sizeof(num));
 		hdr(m, "CName", name, sizeof(name));
 		hdr(m, "Via", via, sizeof(via));
+		rpat[0] = 0;
+		hdr(m, "Ring", rpat, sizeof(rpat));
 		if (st != IDLE || offhook || !chan[0]) {
 			logm(LOG_INFO, "incoming while busy (%s)", stname[st]);
 			ami_cmd("Action: Hangup\r\nChannel: %s\r\nCause: 17\r\n", chan);
@@ -751,7 +793,9 @@ static void on_ami_msg(char *m)
 		snprintf(in_chan, sizeof(in_chan), "%s", chan);
 		logm(LOG_INFO, "incoming call from %s %s", num, name);
 		if (opt_cid >= 0) caller_id(num, name, via);
+		ring_want = rpat;
 		ring(1);
+		ring_want = "";
 		ring_deadline = now_ms() + 125000;
 		set_state(RINGING);
 	} else if (!strcmp(ev, "Hangup") && hdr(m, "Channel", v, sizeof(v))) {
