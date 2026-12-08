@@ -77,11 +77,11 @@ return view.extend({
 			return E('div', { 'class': 'vr-sub' }, [ _('No servers yet: paste the subscription link under "VLESS subscription" below and press Fetch servers.') ]);
 		var now = E('div', { 'class': 'vr-sub vr-vnow', 'style': 'margin:2px 0 6px' }, [ this.nowText(ts) ]);
 		var locs = groups.map(function(g) {
-			return E('label', { 'class': 'vr-srv' }, [
+			return E('label', { 'class': 'vr-srv', 'data-group': g.name }, [
 				E('input', { 'type': 'checkbox', 'value': g.name, 'checked': cs.indexOf(g.name) >= 0 ? '' : null, 'data-vless-country': id }),
 				E('span', { 'title': g.name }, [ g.name ]),
-				E('em', [ _('%d servers').format(g.servers) ]) ]);
-		});
+				E('em', [ this.groupText(g, srv, ts) ]) ]);
+		}, this);
 		var singles = srv.map(function(o) {
 			var d = (ts.delay || {})[o.name];
 			return E('label', { 'class': 'vr-srv' + (ts.now == o.name ? ' vr-now' : '') + (o.unsupported ? ' vr-na' : ''), 'data-name': o.name }, [
@@ -96,6 +96,17 @@ return view.extend({
 		].concat(locs, [
 			E('details', { 'open': picked.length ? '' : null }, [ E('summary', [ _('Single servers and their delays') ]) ].concat(singles))
 		]));
+	},
+
+	/* '6 servers · avg 365 ms' over the servers of the location that answered
+	   the last check (only known for locations this VPN uses) */
+	groupText: function(g, srv, ts) {
+		var sum = 0, n = 0;
+		srv.forEach(function(o) {
+			var d = (ts.delay || {})[o.name];
+			if (o.group == g.name && d > 0) { sum += d; n++; }
+		});
+		return _('%d servers').format(g.servers) + (n ? ' · ' + _('avg %d ms').format(Math.round(sum / n)) : '');
 	},
 
 	delayText: function(d, inUse) {
@@ -334,6 +345,10 @@ return view.extend({
 				grid.querySelectorAll('[data-vless]').forEach(function(box) {
 					var ts = v.tunnels[box.dataset.vless] || {};
 					box.querySelector('.vr-vnow').textContent = self.nowText(ts);
+					box.querySelectorAll('.vr-srv[data-group]').forEach(function(row) {
+						var g = (v.groups || []).filter(function(x) { return x.name == row.dataset.group; })[0];
+						if (g) row.querySelector('em').textContent = self.groupText(g, v.servers || [], ts);
+					});
 					box.querySelectorAll('.vr-srv[data-name]').forEach(function(row) {
 						var n = row.dataset.name, now = ts.now == n;
 						if (row.classList.contains('vr-na')) return;
