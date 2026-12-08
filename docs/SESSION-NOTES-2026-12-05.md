@@ -357,3 +357,13 @@ near end talks) and light noise suppression. The reference is the frame
 written to the earpiece in the previous round, which always precedes its
 echo. Off with `uci set sipgw.fxs.echo_cancel=0` (passes `-E 0`); without
 libspeexdsp the bridge runs as before. Verified by a 301 -> 310 call: no echo.
+
+### 17.5 Earpiece AGC (2026-12-08)
+A whispering caller was hard to hear on the analog phone. The SLIC's own
+earpiece gain (`quectel_dxslic_set_gain`, DToA -12..0 dB) cannot go above
+0 dB, so `sipgw-fxs` applies a small AGC to the earpiece signal: target
+~-18 dBFS RMS, up to +20 dB, ~10 dB/s up, fast down, gain held below a
+noise gate (pauses are not lifted), soft limiter above 24000. The AEC
+reference is the processed frame, so echo cancellation sees what is played.
+Off with `uci set sipgw.fxs.agc=0` (`-G 0`). Verified: whisper over Zadarma
+is now clearly audible on the handset.

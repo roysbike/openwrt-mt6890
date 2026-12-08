@@ -25,6 +25,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -314,6 +315,46 @@ static int spx_load(void)
 	return 1;
 }
 
+/* ---------------------------------------------------------------- earpiece AGC
+   Quiet far-end speech (a whisper on a mobile) is hard to hear on the
+   analog phone, and the SLIC's own earpiece gain stops at 0 dB. A slow
+   automatic gain on the earpiece signal lifts quiet speech up to +20 dB,
+   never boosts what is below a noise gate (pauses, line hiss), cuts at
+   once when speech gets loud, and ends in a soft limiter so it never
+   clips. Off with -G 0. */
+static int opt_agc = 1;
+#define AGC_TARGET 4000.0f           /* ~ -18 dBFS RMS */
+#define AGC_GATE    120.0f           /* below: silence, gain is held */
+#define AGC_MAX      10.0f           /* +20 dB */
+static float agc_gain = 1.0f;
+static void agc_run(int16_t *x, int n)
+{
+	double e = 0;
+	float rms, want, g0 = agc_gain, g1;
+	int i;
+	for (i = 0; i < n; i++) e += (double)x[i] * x[i];
+	rms = (float)sqrt(e / n);
+	g1 = g0;
+	if (rms > AGC_GATE) {
+		want = AGC_TARGET / rms;
+		if (want > AGC_MAX) want = AGC_MAX;
+		if (want < 1.0f) want = 1.0f;
+		if (want < g1) g1 = g1 * 0.5f + want * 0.5f;     /* loud: drop fast */
+		else g1 = g1 * 1.025f > want ? want : g1 * 1.025f; /* ~10 dB/s up */
+	}
+	agc_gain = g1;
+	for (i = 0; i < n; i++) {
+		float g = g0 + (g1 - g0) * i / n;
+		float v = x[i] * g;
+		/* soft knee above 24000, hard ceiling at 32767 */
+		if (v > 24000.0f) v = 24000.0f + (v - 24000.0f) * 0.25f;
+		else if (v < -24000.0f) v = -24000.0f + (v + 24000.0f) * 0.25f;
+		if (v > 32767.0f) v = 32767.0f;
+		if (v < -32768.0f) v = -32768.0f;
+		x[i] = (int16_t)v;
+	}
+}
+
 /* ---------------------------------------------------------------- audio thread */
 static volatile int audio_run;
 static pthread_t audio_th;
@@ -330,6 +371,7 @@ static void *audio_loop(void *arg)
 	(void)arg;
 
 	memset(ref, 0, sizeof(ref));
+	agc_gain = 1.0f;                  /* every call starts flat */
 	if (opt_aec && spx_load()) {
 		int rate = 8000, on = 1, sup = -45, sup_act = -15, ns = -15;
 		aec = spx.echo_init(AEC_FRAME, AEC_TAIL);
@@ -402,6 +444,7 @@ static void *audio_loop(void *arg)
 		/* earpiece: 8 -> 16 kHz (linear), both channels */
 		in8[0] = last;
 		jb_get(in8 + 1, PERIOD / 2);
+		if (opt_agc) agc_run(in8 + 1, PERIOD / 2);
 		for (i = 0; i < PERIOD / 2; i++) {
 			int16_t a = in8[i], b = in8[i + 1];
 			int16_t m = (int16_t)(((int)a + b) / 2);
@@ -792,7 +835,7 @@ int main(int argc, char **argv)
 	int c, one = 1;
 	struct sockaddr_in a = { .sin_family = AF_INET };
 
-	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:LdE:")) != -1) {
+	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:LdE:G:")) != -1) {
 		switch (c) {
 		case 'e': opt_ext = optarg; break;
 		case 'u': opt_ami_user = optarg; break;
@@ -805,8 +848,9 @@ int main(int argc, char **argv)
 		case 'L': opt_lamp = 1; break;
 		case 'd': opt_debug = 1; break;
 		case 'E': opt_aec = atoi(optarg); break;
+		case 'G': opt_agc = atoi(optarg); break;
 		default:
-			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-E 0|1] [-d]\n"
+			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-E 0|1] [-G 0|1] [-d]\n"
 				"AMI secret is read from $SIPGW_FXS_SECRET\n");
 			return 2;
 		}
