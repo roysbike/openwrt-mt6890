@@ -52,6 +52,13 @@ Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
 - WireGuard or any other tunnel works too: set the VPN's device to `wg0`, `tun0`,
   etc.
 
+## Own groups
+
+**Add my group…** creates a group of your own (as many as needed).
+- Contents: ASNs, networks and domain names, one per line.
+- Each group picks its own VPN, e.g. "Bank" via a VPN in one country, "Work" via another.
+- Domain names are resolved by the router every 30 minutes. Only the names listed are matched: add `www.`, `api.` etc. where a site uses them.
+
 ## VLESS from a subscription (Remnawave and others)
 
 A VPN can also be a set of VLESS servers from a subscription instead of an

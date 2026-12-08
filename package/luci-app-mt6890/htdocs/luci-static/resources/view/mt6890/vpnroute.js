@@ -196,16 +196,38 @@ return view.extend({
 			var m = u.match(/githubusercontent\.com\/([^/]+\/[^/]+)/); return m ? m[1] : u.replace(/^https?:\/\//, '').split('/')[0];
 		}).filter(function(v, i, a) { return a.indexOf(v) == i; });
 		if (repos.length) src.push(repos.join(', '));
-		if (s.asn && id != 'custom') src.push(L.toArray(s.asn).join(' '));
+		var mine = id == 'custom' || s.custom == '1';
+		if (s.asn && !mine) src.push(L.toArray(s.asn).join(' '));
 		var n = l ? [ l.networks ? _('%d networks').format(l.networks) : '', l.names ? _('%d names').format(l.names) : '' ].filter(Boolean).join(', ') + ' · ' + ago(l.updated)
 			: (s.enabled == '1' ? _('not downloaded yet') : '');
 		var row = E('label', { 'class': 'vr-row' }, [ cb, E('span', { 'class': 'vr-name' }, [ E('strong', [ s.name || id ]),
-			E('small', [ src.join(' · ') || (id == 'custom' ? _('ASNs, networks and domain names, one per line') : '') ]) ]),
+			E('small', [ src.join(' · ') || (mine ? _('ASNs, networks and domain names, one per line') : '') ]) ]),
 			E('span', { 'class': 'vr-n' }, [ n ]), sel ]);
-		if (id != 'custom') return row;
+		if (!mine) return row;
 		var custom = E('textarea', { 'class': 'vr-ta', 'data-service': id, 'data-field': 'custom', 'placeholder': 'AS62041\n91.108.4.0/22\nexample.ru' },
 			[ L.toArray(s.asn).concat(L.toArray(s.prefix), L.toArray(s.domain)).join('\n') ]);
-		return E('div', [ row, custom ]);
+		return E('div', [ row, custom, s.custom == '1' ? E('button', { 'class': 'btn cbi-button-negative', 'style': 'margin:6px 0 4px', 'click': function(ev) {
+			ev.preventDefault();
+			if (!confirm(_('Delete the group "%s"?').format(s.name || id))) return;
+			uci.remove(CONF, id);
+			return uci.save().then(function() { return ui.changes.apply(true); });
+		} }, [ _('Delete this group') ]) : '' ]);
+	},
+
+	/* a group of the user's own: name, then networks / ASNs / names and a VPN */
+	addGroup: function() {
+		var n = prompt(_('Name of the new group, e.g. "Work servers" or "Bank"'));
+		if (!n || !n.trim()) return;
+		this.collect();
+		var i = 1;
+		while (uci.get(CONF, 'my' + i)) i++;
+		var id = 'my' + i;
+		uci.add(CONF, 'service', id);
+		uci.set(CONF, id, 'group', _('My groups'));
+		uci.set(CONF, id, 'name', n.trim());
+		uci.set(CONF, id, 'custom', '1');
+		uci.set(CONF, id, 'enabled', '1');
+		return uci.save().then(function() { return ui.changes.apply(true); });
 	},
 
 	/* switch a tunnel between OpenVPN/other device and VLESS: keeps the
@@ -364,10 +386,12 @@ return view.extend({
 			E('div', { 'class': 'cbi-section' }, [
 				E('div', { 'style': 'display:flex;justify-content:space-between;align-items:center' }, [
 					E('h3', { 'style': 'margin:0' }, [ _('What goes where') ]),
+					E('span', { 'style': 'display:flex;gap:8px' }, [
+					E('button', { 'class': 'btn cbi-button-add', 'click': ui.createHandlerFn(this, 'addGroup') }, [ _('Add my group…') ]),
 					E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
 						ev.currentTarget.disabled = true;
 						return callUpdate().then(function() { ui.addNotification(null, E('p', [ _('Downloading the lists; this takes up to a minute.') ]), 'info'); });
-					} }, [ _('Update lists now') ])
+					} }, [ _('Update lists now') ]) ])
 				]),
 				E('div', { 'class': 'vr-sub', 'style': 'margin:6px 0' }, [ _('Ready-made groups from public databases (ipverse/rir-ip and itdoginfo/allow-domains on GitHub, RIPEstat for ASNs), refreshed every Sunday. A service is matched before a whole country, so Telegram keeps its own VPN even if its networks are on the country list.') ])
 			].concat(svc)),
