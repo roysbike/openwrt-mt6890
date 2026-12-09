@@ -109,7 +109,7 @@ def main():
         for p in must:
             check(has(p), 'file /' + p)
         for p in ['usr/lib/sipgw-fxs', 'usr/lib/mt6890-sms', 'usr/bin/stoneoim_sms', 'www/luci-static/argon',
-                  'www/luci-static/resources/view/mt6890/traffic.js', 'etc/homekit']:
+                  'www/luci-static/resources/view/mt6890/traffic.js', 'etc/homekit', 'home']:
             check(not has(p), 'absent /' + p)
         rel = open(os.path.join(root, 'etc/mt6890_fork_release')).read()
         check('FORK_VERSION=v' in rel, 'version stamp: ' + rel.split('\n')[0])

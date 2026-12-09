@@ -113,6 +113,10 @@ for p in $(pkglist "$REPO/image/packages-add.txt"); do
 	grep -q "^Package: $p\$" "$R/usr/lib/opkg/status" || die "package $p is missing after install"
 done
 rm -rf "$R/tmp/"* "$R/var/opkg-lists" 2>/dev/null || true
+# opkg -o keeps its absolute lists_dir under the offline root
+# ($R$WORK/opkg-lists): drop it and the empty parents it created
+rm -rf "${R:?}${WORK:?}/opkg-lists"
+rmdir -p "$R$WORK" 2>/dev/null || true
 # directories left empty by removed packages (themes, apps)
 find "$R/www" "$R/usr/share/ucode/luci" "$R/usr/lib/lua" -depth -type d -empty -delete 2>/dev/null || true
 
