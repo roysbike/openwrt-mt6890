@@ -110,6 +110,39 @@ function save(now) {
 	lastWrite = now;
 }
 
+/* VPN routing by name: mt6890-vpnroute writes '<name> <vpn>' lines for
+   the names of enabled groups. A flow to that name or any subdomain of it
+   (TLS SNI / HTTP Host) puts the remote address in vr_d_<vpn>, so
+   'rzd.ru' also covers ticket.rzd.ru. The first connection may still go
+   direct; the next ones take the VPN. */
+const VR_NAMES = '/tmp/vpnroute.names';
+let vrNames = {}, vrMtime = -1, vrChecked = 0, vrSeen = {}, vrSeenN = 0;
+
+function vpnLearn(f, now) {
+	if (now - vrChecked >= 30) {
+		vrChecked = now;
+		let s = fs.stat(VR_NAMES), mt = s ? s.mtime : 0;
+		if (mt != vrMtime) {
+			vrMtime = mt; vrNames = {}; vrSeen = {};
+			for (let l in split(fs.readfile(VR_NAMES) || '', '\n')) {
+				let m = match(l, /^([a-z0-9.-]+) ([a-z0-9_]+)$/);
+				if (m) vrNames[m[1]] = m[2];
+			}
+		}
+	}
+	if (!length(vrNames) || f.ip_version != 4 || !match(f.other_ip, /^[0-9.]+$/)) return;
+	let h = replace(lc(f.ssl?.client_sni || f.host_server_name || ''), /\.$/, '');
+	if (!h) return;
+	let p = split(h, '.'), t = null;
+	for (let i = 0; i < length(p) - 1 && !t; i++) t = vrNames[join('.', slice(p, i))];
+	if (!t) return;
+	let key = f.other_ip + ' ' + t;
+	if (now - (vrSeen[key] || 0) < 600) return;
+	if (++vrSeenN > 5000) { vrSeen = {}; vrSeenN = 0; }
+	vrSeen[key] = now;
+	system([ 'ipset', '-exist', '-q', 'add', 'vr_d_' + t, f.other_ip, 'timeout', '7200' ]);
+}
+
 /* the site a flow goes to, from the TLS SNI / HTTP Host / DNS answer:
    'www.ozon.ru' -> 'ozon.ru', 'a.b.co.uk' -> 'b.co.uk' */
 const SLD2 = { co: 1, com: 1, net: 1, org: 1, gov: 1, ac: 1, edu: 1, ne: 1, or: 1, go: 1 };
@@ -282,6 +315,7 @@ while ((line = fs.stdin.read('line')) != null && length(line)) {
 		}
 		st.meta[k[0]] = k[1];
 		classify(f, k[0], k[1], now);
+		vpnLearn(f, now);
 	}
 	else if ((m.type == 'flow_stats' || m.type == 'flow_purge') && f && flows[f.digest]) {
 		account(flows[f.digest], f.local_bytes || 0, f.other_bytes || 0, now);

@@ -39,6 +39,10 @@ Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
   - LAN packets get the mark of the **first** matching set, in the order
     specific → names → broad, so Telegram keeps its own VPN even if a country
     list contains its networks.
+  - Names also cover their subdomains: the DPI agent (netifyd) sees the
+    TLS SNI / HTTP Host of each new connection and adds the address of any
+    subdomain of a listed name to `vr_d_<vpn>` (from `/tmp/vpnroute.names`).
+    The very first connection to a new subdomain may still go direct.
   - The router's own traffic is marked the same way (mangle OUTPUT), e.g.
     Asterisk registering with a SIP provider that only accepts Russian
     addresses, or the Telegram bot. sing-box marks its own connections to

@@ -97,6 +97,7 @@ stop() {
 	done
 	iptables -w -t mangle -D OUTPUT -j ${CH}_out 2>/dev/null
 	iptables -w -t mangle -F ${CH}_out 2>/dev/null; iptables -w -t mangle -X ${CH}_out 2>/dev/null
+	rm -f /tmp/vpnroute.names
 	for s in $(ipset list -n 2>/dev/null | grep -E '^vr_|^vpnroute_'); do ipset destroy "$s" 2>/dev/null; done
 	return 0
 }
@@ -111,6 +112,9 @@ fill_service() {
 	set=vr_n_$t; [ "$broad" = 1 ] && set=vr_b_$t
 	[ -s "$DIR/$s.lst" ] && sed "s|^|add $set |" "$DIR/$s.lst" >> /tmp/vpnroute.restore
 	[ -s "$DIR/$s.dom" ] && echo "$t" >> /tmp/vpnroute.domtunnels
+	# name -> tunnel, for the DPI agent: it adds the address of any
+	# subdomain it sees (TLS SNI, HTTP Host) to vr_d_<t>
+	[ -s "$DIR/$s.dom" ] && sed "s|\$| $t|" "$DIR/$s.dom" >> /tmp/vpnroute.names.tmp
 	return 0
 }
 
@@ -121,7 +125,7 @@ apply() {
 	stop
 	[ "$en" = 1 ] || return 0
 	load_tunnels
-	: > /tmp/vpnroute.restore; : > /tmp/vpnroute.domtunnels
+	: > /tmp/vpnroute.restore; : > /tmp/vpnroute.domtunnels; : > /tmp/vpnroute.names.tmp
 	for t in $TUNNELS; do
 		echo "create vr_n_$t hash:net family inet hashsize 1024 maxelem 262144 -exist" >> /tmp/vpnroute.restore
 		echo "create vr_b_$t hash:net family inet hashsize 4096 maxelem 262144 -exist" >> /tmp/vpnroute.restore
@@ -130,6 +134,7 @@ apply() {
 	config_foreach fill_service service
 	ipset restore -exist < /tmp/vpnroute.restore
 	rm -f /tmp/vpnroute.restore
+	mv /tmp/vpnroute.names.tmp /tmp/vpnroute.names
 
 	iptables -w -t mangle -N $CH
 	iptables -w -t mangle -N ${CH}_out
