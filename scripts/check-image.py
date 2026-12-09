@@ -116,7 +116,8 @@ def main():
         status = open(os.path.join(root, 'usr/lib/opkg/status')).read()
         for p in ['asterisk', 'asterisk-pjsip', 'asterisk-app-voicemail', 'netifyd', 'adblock', 'watchcat', 'openvpn-openssl']:
             check(('Package: %s\n' % p) in status, 'package ' + p)
-        for p in ['luci-app-statistics', 'collectd', 'strongswan', 'luci-theme-argon', 'vnstat2', 'nlbwmon']:
+        for p in ['luci-app-statistics', 'collectd', 'strongswan', 'luci-theme-argon', 'vnstat2', 'nlbwmon',
+                  'nmap', 'bind-dig', 'tc-tiny']:
             check(('Package: %s\n' % p) not in status, 'package %s removed' % p)
         rcd = os.listdir(os.path.join(root, 'etc/rc.d'))
         for s in ['sipgw', 'mt6890-vpnroute', 'mt6890-vless', 'mt6890-datacap', 'mt6890-telegram', 'network', 'mt6890-modem']:

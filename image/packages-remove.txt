@@ -47,3 +47,10 @@ strongswan-mod-x509
 strongswan-mod-xauth-generic
 swanmon
 davici
+# Unused tools from the base image (nslookup and the DPI cover the needs;
+# tc-full stays, it is the one /sbin/tc points to)
+nmap
+bind-dig
+bind-libs
+liburcu
+tc-tiny
