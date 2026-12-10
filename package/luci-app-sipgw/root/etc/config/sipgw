@@ -42,6 +42,13 @@ config fxs 'fxs'
 	# number dialled as soon as the handset is lifted (empty = dial tone)
 	option hotline ''
 
+# Calls on the SIM (VoLTE): incoming calls ring these extensions (needs the
+# stock voice files, see sipgw-fxs); the first phone to answer takes the call.
+config sim 'sim'
+	option enabled '0'
+	option ring '300 301 310'
+	option secret ''
+
 # Voicemail: unanswered inbound calls (ring_seconds) go to one shared box;
 # phones dial "access" to listen. Messages are kept on flash in
 # /srv/sipgw-voicemail (max_messages x max_seconds, GSM ~1.6 kB/s).

@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
-# Analog phone (FXS port) bridge for sipgw. Starts the stock voice daemons
-# the SLIC library needs, then sipgw-fxs. The stock files are not part of
+# Analog phone (FXS port) bridge and SIM calls for sipgw. Starts the stock
+# voice daemons, then sipgw-fxs (fxs.enabled) and sipgw-sim (sim.enabled). The stock files are not part of
 # this repository: they are imported from the stock firmware into
 # /usr/lib/sipgw-fxs/{bin,lib} (see docs/SESSION-NOTES-2026-12-05.md, section 17).
 
@@ -11,12 +11,13 @@ USE_PROCD=1
 V=/usr/lib/sipgw-fxs
 
 start_service() {
-	local en ext secret port tmo
+	local en ext secret port tmo fxs_on sim_on
 	config_load sipgw
 	config_get_bool en general enabled 1
 	[ "$en" = 1 ] || return 0      # telephony switched off
-	config_get_bool en fxs enabled 0
-	[ "$en" = 1 ] || return 0
+	config_get_bool fxs_on fxs enabled 0
+	config_get_bool sim_on sim enabled 0
+	[ "$fxs_on" = 1 ] || [ "$sim_on" = 1 ] || return 0
 	[ -x "$V/bin/audio-ctrl-service" ] && [ -f "$V/lib/libqlslic.so" ] || {
 		logger -t sipgw-fxs "stock voice files missing in $V - not started"; return 0; }
 	config_get ext fxs ext 310
@@ -45,7 +46,10 @@ start_service() {
 	# calls on the SIM (VoLTE) ring the phone, unless fxs.sim_calls=0
 	local sim simopt=""
 	config_get_bool sim fxs sim_calls 1
-	[ "$sim" = 1 ] && simopt="-S"
+	# not when sipgw-sim passes SIM calls to Asterisk (the phone rings as its extension there)
+	local simgw
+	config_get_bool simgw sim enabled 0
+	[ "$sim" = 1 ] && [ "$simgw" = 0 ] && simopt="-S"
 
 	mkdir -p /tmp/ap_speech; touch /tmp/ap_speech/speech.config
 	[ -e /etc/audio ] || ln -s "$V/etc/audio" /etc/audio
@@ -73,6 +77,18 @@ start_service() {
 	procd_set_param env LD_LIBRARY_PATH="$V/lib"
 	procd_set_param respawn 3600 5 0
 	procd_close_instance
+
+	if [ "$sim_on" = 1 ]; then
+		local sim_secret
+		config_get sim_secret sim secret
+		procd_open_instance sim
+		procd_set_param command /bin/sh -c 'sleep 8; exec /usr/sbin/sipgw-sim'
+		procd_set_param env LD_LIBRARY_PATH="$V/lib" SIPGW_SIM_SECRET="$sim_secret"
+		procd_set_param respawn 3600 5 0
+		procd_set_param term_timeout 3
+		procd_close_instance
+	fi
+	[ "$fxs_on" = 1 ] || return 0
 
 	procd_open_instance bridge
 	# the SLIC library blocks in ql_slic_init() until audio-ctrl-service has

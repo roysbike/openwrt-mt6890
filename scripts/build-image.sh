@@ -126,8 +126,9 @@ FXS="$WORK/fxs"; mkdir -p "$FXS"
 export STAGING_DIR="$SDK/staging_dir"
 CC="$TC/bin/aarch64-openwrt-linux-musl-gcc"
 "$CC" -Os -Wall -o "$FXS/sipgw-fxs" "$REPO/package/sipgw-fxs/src/sipgw-fxs.c" -rdynamic -lpthread -ldl -lm
+"$CC" -Os -Wall -o "$FXS/sipgw-sim" "$REPO/package/sipgw-fxs/src/sipgw-sim.c" -lpthread -ldl -lm
 "$CC" -Os -Wall -o "$FXS/pcmtest" "$REPO/package/sipgw-fxs/src/pcmtest.c" -lm
-"$TC/bin/aarch64-openwrt-linux-musl-strip" "$FXS/sipgw-fxs" "$FXS/pcmtest"
+"$TC/bin/aarch64-openwrt-linux-musl-strip" "$FXS/sipgw-fxs" "$FXS/sipgw-sim" "$FXS/pcmtest"
 
 log "staging the fork's files"
 sh "$REPO/scripts/stage-fork-files.sh" "$R" "$REPO" "$FXS"

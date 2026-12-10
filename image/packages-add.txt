@@ -20,6 +20,8 @@ asterisk-app-userevent
 asterisk-app-senddtmf
 asterisk-app-audiosocket
 asterisk-res-audiosocket
+asterisk-chan-rtp
+asterisk-res-rtp-multicast
 asterisk-res-convert
 asterisk-cdr
 asterisk-cdr-csv

@@ -590,8 +590,8 @@ static const char *hdr(const char *msg, const char *key, char *out, size_t sz)
 }
 
 /* ---------------------------------------------------------------- state machine */
-enum st { IDLE, RINGING, DIALTONE, DIALING, CALLING, TALK, BUSY, SIM_RING, SIM_TALK };
-static const char *stname[] = { "idle", "ringing", "dialtone", "dialing", "calling", "talk", "busy", "sim-ringing", "sim-talk" };
+enum st { IDLE, RINGING, DIALTONE, DIALING, CALLING, TALK, BUSY, SIM_RING, SIM_TALK, SIM_DIAL };
+static const char *stname[] = { "idle", "ringing", "dialtone", "dialing", "calling", "talk", "busy", "sim-ringing", "sim-talk", "sim-dialing" };
 static enum st st = IDLE;
 static int offhook;
 static char in_chan[160];           /* Local;2 channel ringing us */
@@ -668,9 +668,18 @@ static void go_idle_or_busy(void)
 	else { tone(0); set_state(IDLE); }
 }
 
+static int sim_dial(const char *num);
 static void place_call(void)
 {
 	if (!digits[0]) { go_idle_or_busy(); return; }
+	/* with SIM calls on, numbers go out on the SIM as dialled (8908...,
+	   +7908..., 00...); short numbers (extensions) and * codes stay on
+	   Asterisk */
+	if (opt_sim && digits[0] != '*' && strlen(digits) > 4) {
+		if (sim_dial(digits) == 0) return;
+		go_idle_or_busy();
+		return;
+	}
 	new_uuid();
 	snprintf(orig_id, sizeof(orig_id), "fxs%u", ++ami_seq);
 	tone(TONE_RINGBACK);
@@ -688,10 +697,10 @@ static void place_call(void)
    only interface that sees VoLTE calls without the vendor voice client)
    and reports changes through simpipe; answer / hang-up commands are run
    by the same thread so the main loop never waits for the modem. */
-enum { SIM_NONE, SIM_INCOMING, SIM_ACTIVE, SIM_OTHER };
+enum { SIM_NONE, SIM_INCOMING, SIM_ACTIVE, SIM_OTHER, SIM_OUTGOING };
 static int simpipe[2] = { -1, -1 };
 static pthread_mutex_t sim_lock = PTHREAD_MUTEX_INITIALIZER;
-static char sim_cmd[64];              /* pending AT command for the thread */
+static char sim_cmd[80];              /* pending AT command for the thread */
 static char sim_num[40];              /* number of the incoming SIM call */
 
 static int sim_at(const char *at, char *out, size_t sz)
@@ -741,7 +750,7 @@ static void sim_request(const char *at)
 
 static void *sim_loop(void *arg)
 {
-	char buf[2048], cmd[64], num[40];
+	char buf[2048], cmd[80], num[40];
 	int last = -1;
 	(void)arg;
 	while (!quit) {
@@ -760,6 +769,7 @@ static void *sim_loop(void *arg)
 				if (sscanf(l, "+CLCC: %d,%d,%d,%*d,%*d,\"%39[^\"]\"", &id, &dir, &stat, n) < 3) continue;
 				if (stat == 0 || stat == 1) { ev = SIM_ACTIVE; break; }
 				if (dir == 1 && (stat == 4 || stat == 5)) { ev = SIM_INCOMING; snprintf(num, sizeof(num), "%s", n); }
+				else if (dir == 0 && (stat == 2 || stat == 3)) ev = SIM_OUTGOING;
 				else if (ev == SIM_NONE) ev = SIM_OTHER;
 			}
 		if (ev != last) {
@@ -773,6 +783,25 @@ static void *sim_loop(void *arg)
 		usleep(cmd[0] ? 300000 : 800000);
 	}
 	return NULL;
+}
+
+static int64_t sim_dial_deadline;
+static int sim_dial_seen;
+static int sim_dial(const char *num)
+{
+	char at[80];
+	int i;
+	if (strlen(num) > 40) return -1;
+	for (i = 0; num[i]; i++)
+		if (!((num[i] >= '0' && num[i] <= '9') || num[i] == '+' || num[i] == '*' || num[i] == '#')) return -1;
+	snprintf(at, sizeof(at), "ATD%s;", num);
+	logm(LOG_INFO, "dialing %s on the SIM", num);
+	tone(TONE_RINGBACK);
+	sim_dial_seen = 0;
+	sim_dial_deadline = now_ms() + 20000;   /* the modem must show the call by then */
+	set_state(SIM_DIAL);
+	sim_request(at);
+	return 0;
 }
 
 static void on_sim(int ev)
@@ -791,12 +820,17 @@ static void on_sim(int ev)
 			set_state(SIM_RING);
 		}
 		break;
+	case SIM_OUTGOING:
+		if (st == SIM_DIAL) sim_dial_seen = 1;
+		break;
 	case SIM_ACTIVE:
+		if (st == SIM_DIAL) { tone(0); set_state(SIM_TALK); }
 		if (st == SIM_RING) { ring(0); set_state(SIM_TALK); }
 		if (st == SIM_TALK) speech_cycle();
 		break;
 	case SIM_NONE:
 		if (st == SIM_RING) { ring(0); set_state(IDLE); }
+		else if (st == SIM_DIAL && sim_dial_seen) { tone(TONE_BUSY); set_state(BUSY); }
 		else if (st == SIM_TALK) { if (offhook) { tone(TONE_BUSY); set_state(BUSY); } else set_state(IDLE); }
 		break;
 	}
@@ -843,7 +877,7 @@ static void on_slic(int type, unsigned char d)
 			ami_cmd("Action: Hangup\r\nChannel: /^Local\\/%s@sipgw-fxs-out-.*;1$/\r\n", digits);
 		else if (st == CALLING && in_chan[0]) /* incoming, answer in progress */
 			ami_cmd("Action: Hangup\r\nChannel: %s\r\n", in_chan);
-		if (st == SIM_TALK) sim_request("AT+CHUP");
+		if (st == SIM_TALK || st == SIM_DIAL) sim_request("AT+CHUP");
 		if (st != RINGING && st != SIM_RING) { call_end(); tone(0); ring(0); set_state(IDLE); }
 		break;
 	case EV_DTMF:
@@ -856,6 +890,10 @@ static void on_slic(int type, unsigned char d)
 			if (strlen(digits) < sizeof(digits) - 1) { size_t l = strlen(digits); digits[l] = c; digits[l + 1] = 0; }
 			digit_deadline = now_ms() + opt_digit_timeout * 1000;
 			set_state(DIALING);
+		} else if (st == SIM_TALK) {
+			char at[16];
+			snprintf(at, sizeof(at), "AT+VTS=%c", c);   /* IVR menus on the SIM call */
+			sim_request(at);
 		} else if (st == TALK) {
 			/* AudioSocket in Asterisk 20 ignores DTMF from the client: send the
 			   digit into the AudioSocket channel, Asterisk passes it to the
@@ -1099,6 +1137,11 @@ int main(int argc, char **argv)
 			else { tone(TONE_BUSY); set_state(BUSY); }
 		}
 		if ((st == RINGING || st == SIM_RING) && t >= ring_deadline) go_idle_or_busy();
+		if (st == SIM_DIAL && !sim_dial_seen && t >= sim_dial_deadline) {
+			logm(LOG_WARNING, "SIM call did not start");
+			sim_request("AT+CHUP");
+			go_idle_or_busy();
+		}
 		if (stutter_until && (st != DIALTONE || digits[0])) stutter_until = 0;
 		if (stutter_until && st == DIALTONE && t >= stutter_next) {
 			if (t >= stutter_until) { tone(TONE_DIAL); stutter_until = 0; }

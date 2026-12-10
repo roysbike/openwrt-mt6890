@@ -13,7 +13,7 @@ define Package/sipgw-fxs
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Analog phone (FXS) bridge for the sipgw Asterisk setup
-  DEPENDS:=+alsa-utils +asterisk-app-audiosocket +asterisk-res-audiosocket +asterisk-app-userevent +asterisk-app-senddtmf +libspeexdsp
+  DEPENDS:=+alsa-utils +asterisk-app-audiosocket +asterisk-res-audiosocket +asterisk-chan-rtp +asterisk-res-rtp-multicast +asterisk-app-userevent +asterisk-app-senddtmf +libspeexdsp
 endef
 
 define Package/sipgw-fxs/description
@@ -24,12 +24,14 @@ endef
 
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -o $(PKG_BUILD_DIR)/sipgw-fxs ./src/sipgw-fxs.c $(TARGET_LDFLAGS) -rdynamic -lpthread -ldl -lm
+	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -o $(PKG_BUILD_DIR)/sipgw-sim ./src/sipgw-sim.c $(TARGET_LDFLAGS) -lpthread -ldl -lm
 	$(TARGET_CC) $(TARGET_CFLAGS) -Wall -o $(PKG_BUILD_DIR)/pcmtest ./src/pcmtest.c $(TARGET_LDFLAGS) -lm
 endef
 
 define Package/sipgw-fxs/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/sipgw-fxs $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/sipgw-sim $(1)/usr/sbin/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/pcmtest $(1)/usr/sbin/sipgw-fxs-pcmtest
 	$(INSTALL_BIN) ./files/sipgw-fxs.init $(1)/etc/init.d/sipgw-fxs
 endef

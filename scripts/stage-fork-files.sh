@@ -57,6 +57,7 @@ echo "staged target base-files"
 # the vendor SLIC/voice libraries are NOT shipped (imported from stock)
 if [ -n "$FXSBIN" ] && [ -x "$FXSBIN/sipgw-fxs" ]; then
 	install -D -m 0755 "$FXSBIN/sipgw-fxs" "$ROOT/usr/sbin/sipgw-fxs"
+	install -D -m 0755 "$FXSBIN/sipgw-sim" "$ROOT/usr/sbin/sipgw-sim"
 	install -D -m 0755 "$FXSBIN/pcmtest" "$ROOT/usr/sbin/sipgw-fxs-pcmtest"
 	install -D -m 0755 "$REPO/package/sipgw-fxs/files/sipgw-fxs.init" "$ROOT/etc/init.d/sipgw-fxs"
 	echo "staged sipgw-fxs"

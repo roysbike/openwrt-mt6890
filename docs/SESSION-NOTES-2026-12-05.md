@@ -409,3 +409,26 @@ call on the handset (caller ID with the shorter first pause included).
   /etc/config/speech_property. Re-run the voice import on routers imported before this.
 - Open: `mipc_wan_cli` logs every poll, so logread only holds ~30 s; SIM -> SIP phones (stage 2).
 - mt6890-backup no longer puts older snapshots into a new one (they doubled in size).
+
+### 20. SIM calls to the SIP phones, wideband (2026-12-10, router 2)
+- `sipgw-sim` (package/sipgw-fxs/src/sipgw-sim.c): an incoming SIM call is sent to
+  Asterisk with AMI Originate `Local/s@sipgw-sim-in` -> `Dial(UnicastRTP/127.0.0.1:9320/c(slin16))`;
+  `[sipgw-sim-in]` rings the group from `sipgw.sim.ring` (default: all phones and the
+  analog one). When a phone answers: ATA, speech off->on, AFE routes
+  DL2 -> PCM_2 (to the modem) and PCM_2 -> UL2 (from it), 16 kHz.
+- Needs `asterisk-chan-rtp` + `asterisk-res-rtp-multicast`.
+- chan_rtp pitfalls (Asterisk 20.8.1), all measured with an Echo loop:
+  - the codec option is `UnicastRTP/<ip:port>/c(slin16)`; `.../asterisk/slin16` is
+    ignored and Asterisk sends G.711;
+  - Asterisk sends slin16 as payload type 118 but drops 118 coming back (no SDP);
+  - static types 10/11 mean 8 kHz L16 to it: 16 kHz sent that way plays an octave
+    low (1 kHz tone came back as 500 Hz);
+  - so the daemon sends G.722 (static type 9, RTP clock 8000; own encoder in
+    g722enc.h) and receives L16. The tone then comes back at 1000 Hz.
+- Downlink AGC (target 4000, up to +20 dB) so whispering on the mobile is heard.
+- Debug: `touch /tmp/sipgw-sim.dump` records the next call to /tmp/sipgw-sim-call.raw
+  (16 kHz stereo: modem downlink / what goes to Asterisk); every 5 s the log has
+  `audio: modem level, gain, RTP in/out`.
+- pjsip endpoints get `tos_audio=ef`, `cos_audio=5`.
+- Outgoing from the analog phone through the SIM (`ATD<number>;`, number as dialled)
+  is written but untested (no balance on the SIM).

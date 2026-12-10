@@ -37,6 +37,12 @@ config_foreach fill_secret phone
 	uci set sipgw.fxs.digit_timeout=4
 }
 fill_secret fxs
+[ -n "$(uci -q get sipgw.sim)" ] || {
+	uci set sipgw.sim=sim
+	uci set sipgw.sim.enabled=0
+	uci set sipgw.sim.ring='300 301 310'
+}
+fill_secret sim
 uci commit sipgw
 
 # asterisk is started by sipgw (after the config is generated)
