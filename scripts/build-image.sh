@@ -214,7 +214,12 @@ PY
 STK="$WORK/stock"; rm -rf "${STK:?}"; mkdir -p "$STK"
 cp "$OUT/$NAME-sysupgrade.bin" "$STK/openwrt-fork-rootfs.squashfs"
 printf 'ENDC=%s\n' "${ENDC:-ENDC_211028}" > "$STK/vendor_info"
-tar -C "$STK" -czf "$OUT/$NAME-stock-webui.tar.gz" vendor_info openwrt-fork-rootfs.squashfs
+# plain ustar owned by root (busybox tar on the stock firmware), fixed mtime
+tar -C "$STK" --format=ustar --owner=0 --group=0 --numeric-owner \
+	--mtime="@${SOURCE_DATE_EPOCH:-0}" -cf - vendor_info openwrt-fork-rootfs.squashfs |
+	gzip -9n > "$OUT/$NAME-stock-webui.tar.gz"
+# the stock upload dialog only offers *.bin files: same package, .bin name
+cp "$OUT/$NAME-stock-webui.tar.gz" "$OUT/$NAME-stock-webui.bin"
 
 grep "^Package:\|^Version:" "$R/usr/lib/opkg/status" | paste - - | awk '{print $2, $4}' | sort > "$OUT/$NAME.manifest"
 cp "$R/etc/mt6890_fork_release" "$OUT/$NAME.release"

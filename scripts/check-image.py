@@ -144,6 +144,11 @@ def main():
             check(vi.startswith('ENDC='), 'vendor_info carries ENDC')
             r = t.extractfile('openwrt-fork-rootfs.squashfs').read()
             check(r == data, 'stock package rootfs is the same UBI image')
+            check(all(m.uid == 0 and m.gid == 0 and m.uname in ('', 'root') for m in t.getmembers()),
+                  'stock package members owned by root')
+        bins = glob.glob(os.path.join(out, '*-stock-webui.bin'))
+        check(len(bins) == 1 and open(bins[0], 'rb').read() == open(tars[0], 'rb').read(),
+              'stock package .bin copy is identical')
 
     print('\n%d check(s) failed' % len(fails) if fails else '\nall checks passed')
     sys.exit(1 if fails else 0)
