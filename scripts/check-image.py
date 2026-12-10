@@ -114,7 +114,8 @@ def main():
         rel = open(os.path.join(root, 'etc/mt6890_fork_release')).read()
         check('FORK_VERSION=v' in rel, 'version stamp: ' + rel.split('\n')[0])
         status = open(os.path.join(root, 'usr/lib/opkg/status')).read()
-        for p in ['asterisk', 'asterisk-pjsip', 'asterisk-app-voicemail', 'netifyd', 'adblock', 'watchcat', 'openvpn-openssl']:
+        for p in ['asterisk', 'asterisk-pjsip', 'asterisk-app-voicemail', 'netifyd', 'adblock', 'watchcat', 'openvpn-openssl',
+                  'curl', 'xz']:
             check(('Package: %s\n' % p) in status, 'package ' + p)
         for p in ['luci-app-statistics', 'collectd', 'strongswan', 'luci-theme-argon', 'vnstat2', 'nlbwmon',
                   'nmap', 'bind-dig', 'tc-tiny']:
