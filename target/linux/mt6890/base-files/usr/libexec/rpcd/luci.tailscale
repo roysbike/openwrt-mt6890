@@ -1,0 +1,55 @@
+#!/bin/sh
+# rpcd: Network > Tailscale (fork addition)
+#   status                               installed/running, settings, tailscale status --json
+#   save {enabled,lan_access,exit_node}  store the settings and apply them (background)
+#   login                                start a login: the URL appears in status
+#   logout                               leave the tailnet
+. /usr/share/libubox/jshn.sh
+RUN=/tmp/mt6890-tailscale
+INIT=/etc/init.d/mt6890-tailscale
+
+b() { [ "$1" = 1 ] || [ "$1" = true ] && echo 1 || echo 0; }
+
+status() {
+	local st
+	st=$([ -x $RUN/tailscale ] && pidof tailscaled >/dev/null && $RUN/tailscale status --json 2>/dev/null)
+	printf '{"installed":%s,"running":%s,"enabled":%s,"lan_access":%s,"exit_node":%s,"ts":%s}\n' \
+		"$([ -s /usr/lib/mt6890-tailscale/tailscaled.xz ] && echo true || echo false)" \
+		"$(pidof tailscaled >/dev/null && echo true || echo false)" \
+		"$([ "$(uci -q get mt6890-tailscale.main.enabled)" = 1 ] && echo true || echo false)" \
+		"$([ "$(uci -q get mt6890-tailscale.main.lan_access)" = 0 ] && echo false || echo true)" \
+		"$([ "$(uci -q get mt6890-tailscale.main.exit_node)" = 1 ] && echo true || echo false)" \
+		"${st:-null}"
+}
+
+save() {
+	local en lan ex
+	json_load "$(cat)" 2>/dev/null || { echo '{"ok":false}'; return; }
+	json_get_var en enabled; json_get_var lan lan_access; json_get_var ex exit_node
+	uci set mt6890-tailscale.main.enabled="$(b "$en")"
+	uci set mt6890-tailscale.main.lan_access="$(b "$lan")"
+	uci set mt6890-tailscale.main.exit_node="$(b "$ex")"
+	uci commit mt6890-tailscale
+	if [ "$(b "$en")" = 1 ]; then
+		$INIT enable
+		# start (or keep) the daemon, then hand it the settings
+		( exec >/dev/null 2>&1 </dev/null; $INIT start; sleep 3; $INIT up ) &
+	else
+		$INIT stop >/dev/null 2>&1; $INIT disable
+	fi
+	echo '{"ok":true}'
+}
+
+case "$1" in
+list)
+	echo '{"status":{},"save":{"enabled":true,"lan_access":true,"exit_node":true},"login":{},"logout":{}}'
+	;;
+call)
+	case "$2" in
+	status) status ;;
+	save) save ;;
+	login) ( exec >/dev/null 2>&1 </dev/null; $INIT up ) & echo '{"ok":true}' ;;
+	logout) [ -x $RUN/tailscale ] && $RUN/tailscale logout >/dev/null 2>&1; echo '{"ok":true}' ;;
+	esac
+	;;
+esac

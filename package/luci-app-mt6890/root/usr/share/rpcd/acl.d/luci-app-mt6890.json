@@ -336,5 +336,30 @@
         "mt6890-vpnroute"
       ]
     }
+  },
+  "luci-app-mt6890-tailscale": {
+    "description": "Tailscale",
+    "read": {
+      "ubus": {
+        "luci.tailscale": [
+          "status"
+        ]
+      },
+      "uci": [
+        "mt6890-tailscale"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.tailscale": [
+          "save",
+          "login",
+          "logout"
+        ]
+      },
+      "uci": [
+        "mt6890-tailscale"
+      ]
+    }
   }
 }

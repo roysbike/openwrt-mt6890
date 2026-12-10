@@ -1,0 +1,111 @@
+#!/bin/sh /etc/rc.common
+# Tailscale (fork addition). The official OpenWrt build of tailscaled is kept
+# xz-compressed on flash (/usr/lib/mt6890-tailscale/tailscaled.xz, ~6 MB
+# instead of 23 MB) and unpacked to RAM, like sing-box. Settings in
+# /etc/config/mt6890-tailscale; login state in /etc/tailscale (kept on upgrade).
+# tailscaled does not touch the firewall (--netfilter-mode=off: fw3 would wipe
+# its rules on every reload); a 'tailscale' zone (tailscale0) lets the tailnet
+# in to the router and the LAN, and out to the internet (exit node).
+#   /etc/init.d/mt6890-tailscale up   apply the settings / start a login
+START=96
+USE_PROCD=1
+EXTRA_COMMANDS="up"
+EXTRA_HELP="	up	apply settings to tailscale (starts a login if needed)"
+
+RUN=/tmp/mt6890-tailscale
+XZ=/usr/lib/mt6890-tailscale/tailscaled.xz
+STATE=/etc/tailscale/tailscaled.state
+CHANGED=
+
+unpack() {
+	[ -x $RUN/tailscaled ] && return 0
+	[ -s $XZ ] || return 1
+	mkdir -p $RUN
+	xz -dc $XZ > $RUN/tailscaled.tmp && chmod 755 $RUN/tailscaled.tmp && mv -f $RUN/tailscaled.tmp $RUN/tailscaled || return 1
+	ln -sf tailscaled $RUN/tailscale
+}
+
+set_opt() { [ "$(uci -q get "$1")" = "$2" ] || { uci set "$1=$2"; CHANGED=1; }; }
+
+zone_of() { # <name> -> firewall section
+	local s
+	for s in $(uci show firewall | sed -n "s/^firewall\.\([^.]*\)=zone$/\1/p"); do
+		[ "$(uci -q get firewall.$s.name)" = "$1" ] && { echo "firewall.$s"; return; }
+	done
+}
+
+fwd() { # <src> <dest>
+	local s
+	for s in $(uci show firewall | sed -n "s/^firewall\.\([^.]*\)=forwarding$/\1/p"); do
+		[ "$(uci -q get firewall.$s.src)" = "$1" ] && [ "$(uci -q get firewall.$s.dest)" = "$2" ] && return
+	done
+	s=$(uci add firewall forwarding); uci set firewall.$s.src="$1"; uci set firewall.$s.dest="$2"; CHANGED=1
+}
+
+net_setup() {
+	local z
+	[ -n "$(uci -q get network.tailscale)" ] || { uci set network.tailscale=interface; CHANGED=1; }
+	set_opt network.tailscale.proto none
+	set_opt network.tailscale.device tailscale0
+	z=$(zone_of tailscale)
+	[ -n "$z" ] || { z="firewall.$(uci add firewall zone)"; uci set $z.name=tailscale; CHANGED=1; }
+	set_opt $z.input ACCEPT
+	set_opt $z.output ACCEPT
+	set_opt $z.forward ACCEPT
+	set_opt $z.network tailscale
+	fwd tailscale lan; fwd lan tailscale; fwd tailscale wan
+	# mwan3 would send LAN -> 100.64.0.0/10 to a WAN: keep it on tailscale0
+	if [ -f /etc/config/mwan3 ] && [ -z "$(uci -q get mwan3.tailscale)" ]; then
+		uci set mwan3.tailscale=rule
+		uci set mwan3.tailscale.dest_ip=100.64.0.0/10
+		uci set mwan3.tailscale.family=ipv4
+		uci set mwan3.tailscale.use_policy=default
+		uci reorder mwan3.tailscale=0
+		CHANGED=1
+	fi
+	[ -n "$CHANGED" ] || return 0
+	uci commit network; uci commit firewall; [ -f /etc/config/mwan3 ] && uci commit mwan3
+	/etc/init.d/network reload; /etc/init.d/firewall reload >/dev/null 2>&1
+	[ -x /etc/init.d/mwan3 ] && /etc/init.d/mwan3 enabled && /etc/init.d/mwan3 restart >/dev/null 2>&1
+	logger -t mt6890-tailscale "network and firewall prepared"
+}
+
+start_service() {
+	local en
+	config_load mt6890-tailscale
+	config_get_bool en main enabled 0
+	[ "$en" = 1 ] || return 0
+	unpack || { logger -t mt6890-tailscale "tailscaled missing: $XZ"; return 1; }
+	net_setup
+	mkdir -p /etc/tailscale
+	$RUN/tailscaled --cleanup >/dev/null 2>&1
+	procd_open_instance
+	procd_set_param command $RUN/tailscaled --state $STATE --port 41641
+	procd_set_param env TS_DEBUG_FIREWALL_MODE=iptables
+	procd_set_param respawn 3600 5 0
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+stop_service() { [ -x $RUN/tailscaled ] && $RUN/tailscaled --cleanup >/dev/null 2>&1; return 0; }
+
+up() {
+	local lan exit adv="" net
+	config_load mt6890-tailscale
+	config_get_bool lan main lan_access 1
+	config_get_bool exit main exit_node 0
+	[ -x $RUN/tailscale ] && pidof tailscaled >/dev/null || return 1
+	if [ "$lan" = 1 ]; then
+		net=$(ip -4 -o addr show br-lan | awk '{print $4; exit}')
+		eval "$(ipcalc.sh "$net")"
+		adv="$NETWORK/$PREFIX"
+	fi
+	# --reset: 'up' otherwise insists on repeating every earlier flag. Returns
+	# after the timeout when a login is needed: the URL is in 'status'.
+	$RUN/tailscale up --reset --timeout=20s --netfilter-mode=off --accept-dns=false \
+		--hostname="$(uci -q get system.@system[0].hostname | tr -c 'A-Za-z0-9-\n' '-')" \
+		--advertise-routes="$adv" $([ "$exit" = 1 ] && echo --advertise-exit-node) >/dev/null 2>&1
+	return 0
+}
+
+service_triggers() { procd_add_reload_trigger mt6890-tailscale; }

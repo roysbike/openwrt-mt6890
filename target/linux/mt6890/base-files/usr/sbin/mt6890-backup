@@ -48,7 +48,11 @@ save() {
 	# the files `sysupgrade -b` would save, minus the snapshots themselves
 	# (/root/backups is kept across upgrades, so each snapshot used to
 	# contain all older ones and the size doubled every time)
-	sysupgrade -l 2>/dev/null | grep -v "^$DIR/" | sed 's|^/||' > "$DIR/.list" &&
+	# nor the imported vendor files and big binaries kept across upgrades:
+	# they are not settings and make each snapshot MBs
+	sysupgrade -l 2>/dev/null | grep -v "^$DIR/" |
+		grep -vE '^/usr/(lib/sipgw-fxs|lib/mt6890-sms|bin/stoneoim_sms|lib/mt6890-tailscale)/' |
+		sed 's|^/||' > "$DIR/.list" &&
 		[ -s "$DIR/.list" ] && tar -C / -czf "$f" -T "$DIR/.list" 2>/dev/null ||
 		{ rm -f "$f" "$DIR/.list"; die "backup failed"; }
 	rm -f "$DIR/.list"

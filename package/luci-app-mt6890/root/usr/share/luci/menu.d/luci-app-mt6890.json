@@ -226,5 +226,21 @@
         "mt6890-vpnroute": true
       }
     }
+  },
+  "admin/network/tailscale": {
+    "title": "Tailscale",
+    "order": 10,
+    "action": {
+      "type": "view",
+      "path": "mt6890/tailscale"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-tailscale"
+      ],
+      "uci": {
+        "mt6890-tailscale": true
+      }
+    }
   }
 }

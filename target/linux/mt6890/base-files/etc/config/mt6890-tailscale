@@ -1,0 +1,6 @@
+config tailscale 'main'
+	option enabled '0'
+	# advertise the LAN to the tailnet (approve the route in the admin console)
+	option lan_access '1'
+	# offer this router as an exit node (approve it in the admin console)
+	option exit_node '0'

@@ -15,3 +15,5 @@
 /usr/lib/sipgw-fxs/
 /usr/bin/stoneoim_sms
 /usr/lib/mt6890-sms/
+/etc/tailscale/
+/usr/lib/mt6890-tailscale/
