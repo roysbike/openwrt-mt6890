@@ -432,3 +432,13 @@ call on the handset (caller ID with the shorter first pause included).
 - pjsip endpoints get `tos_audio=ef`, `cos_audio=5`.
 - Outgoing from the analog phone through the SIM (`ATD<number>;`, number as dialled)
   is written but untested (no balance on the SIM).
+
+### 21. Door station (Dahua VTO) as a SIP phone (2026-12-10, router 2)
+- A `phone` section with `option ring` is a door station: its endpoint gets
+  context `sipgw-door-<ext>`, and any number it dials rings `ring` ('all' =
+  every phone but door stations, analog one included), 60 s, caller name = its
+  name. Door stations are left out of "all phones" (SIM ring default, trunk
+  ring default). Codecs g722/alaw/ulaw.
+- Router 2: extension 900 "Door (Dahua VTO)", ring all. Door opening on "0"
+  (DTMF in the VTO, or Asterisk calling the VTO's openDoor HTTP API) is next,
+  once the panel's IP is known.

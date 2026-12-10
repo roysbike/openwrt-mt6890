@@ -117,7 +117,7 @@ method=tlsv1_2
 EOF
 
 # --- phones -------------------------------------------------------------------
-write_phone() { # <ext> <name> <secret> <srtp> <codecs> <comment>
+write_phone() { # <ext> <name> <secret> <srtp> <codecs> <comment> [context]
 	local ext="$1" name="$2" secret="$3" srtp="$4" allow="$5"
 	PHONES="$PHONES $ext"
 	cat >> "$P" <<EOF
@@ -125,7 +125,7 @@ write_phone() { # <ext> <name> <secret> <srtp> <codecs> <comment>
 ; $6 $ext
 [$ext]
 type=endpoint
-context=sipgw-phones
+context=${7:-sipgw-phones}
 disallow=all
 allow=$allow
 $(srtp_opts "$srtp")
@@ -163,16 +163,28 @@ phone_ok() { # <ext> <secret> <label>
 	return 0
 }
 
+# A door station (intercom panel, e.g. Dahua VTO) is a phone with option ring:
+# whatever number it dials rings those extensions ('all': every phone but the
+# door stations). It is left out of "all phones" everywhere else.
+DOORS=""
 add_phone() {
-	local s="$1" en ext name secret srtp
+	local s="$1" en ext name secret srtp ring
 	config_get_bool en "$s" enabled 1
 	[ "$en" = 1 ] || return
 	config_get ext "$s" ext
 	config_get name "$s" name
 	config_get secret "$s" secret
 	config_get srtp "$s" srtp none
+	config_get ring "$s" ring
 	phone_ok "$ext" "$secret" phone || return
-	write_phone "$ext" "$name" "$secret" "$srtp" "opus,g722,alaw,ulaw" phone
+	if [ -n "$ring" ]; then
+		write_phone "$ext" "$name" "$secret" "$srtp" "g722,alaw,ulaw" "door station" "sipgw-door-$ext"
+		DOORS="$DOORS $ext"
+		eval "DOOR_RING_$ext=\"\$ring\""
+		eval "DOOR_NAME_$ext=\"\${name:-Door}\""
+	else
+		write_phone "$ext" "$name" "$secret" "$srtp" "opus,g722,alaw,ulaw" phone
+	fi
 }
 config_foreach add_phone phone
 
@@ -193,6 +205,10 @@ if [ "$fxs_en" = 1 ]; then
 	fi
 fi
 
+# every phone that "all phones" means: not the door stations
+RINGALL=""
+for e in $PHONES; do case " $DOORS " in *" $e "*) ;; *) RINGALL="$RINGALL $e" ;; esac; done
+
 dial_of() { # extension -> dial string
 	if [ -n "$FXS_EXT" ] && [ "$1" = "$FXS_EXT" ]; then printf 'Local/s@sipgw-fxs-in'
 	else printf 'PJSIP/%s' "$1"; fi
@@ -202,7 +218,7 @@ dial_of() { # extension -> dial string
 # Local/s@sipgw-sim-in; the daemon talks AMI as user sipgw-sim.
 config_get_bool sim_en sim enabled 0
 config_get sim_secret sim secret
-config_get sim_ring sim ring "$PHONES"
+config_get sim_ring sim ring "$RINGALL"
 [ "$sim_en" = 1 ] && [ ${#sim_secret} -lt 8 ] && { log "SIM calls: no secret - off"; sim_en=0; }
 
 # --- trunks -------------------------------------------------------------------
@@ -373,7 +389,7 @@ EOF
 
 	# provider: ring the configured phones / hand the call to a PBX trunk
 	local tgt pbx=""
-	tgt="$(ring_target "${ring:-$PHONES}")"
+	tgt="$(ring_target "${ring:-$RINGALL}")"
 	if [ -n "$inbound" ] && [ "$inbound" != phones ]; then
 		local pen prole
 		config_get_bool pen "$inbound" enabled 0
@@ -552,6 +568,20 @@ config_foreach add_route route
 		echo "exten => _[*#+0-9].,1,Set(CALLERID(all)=\"$(esc "$fxs_name" | tr -d '"')\" <$FXS_EXT>)"
 		echo " same => n,Goto(sipgw-phones,\${EXTEN},1)"
 	fi
+	for e in $DOORS; do
+		eval "ring=\$DOOR_RING_$e; dname=\$DOOR_NAME_$e"
+		[ "$ring" = all ] && ring="$RINGALL"
+		door_dial=$(ring_target "$ring")
+		echo
+		echo "[sipgw-door-$e]"
+		echo "; door station $e: any number it dials rings its phones"
+		echo "exten => _[0-9a-zA-Z*#+]!,1,Goto(s,1)"
+		echo "exten => s,1,Set(CALLERID(name)=$(printf '%s' "$dname" | tr -cd 'A-Za-z0-9 ._()-'))"
+		echo " same => n,Set(__SIPGW_VIA=DOOR)"
+		if [ -n "$door_dial" ]; then echo " same => n,Dial($door_dial,60)"
+		else echo " same => n,NoOp(door $e: no known phone to ring)"; fi
+		echo " same => n,Hangup()"
+	done
 	if [ "$sim_en" = 1 ]; then
 		sim_dial=$(ring_target "$sim_ring")
 		echo
