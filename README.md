@@ -34,8 +34,9 @@ on the vendor kernel.
 | 🏠 **Simple interface** | Home, Overview and Network map; one page per task (Internet, Wi‑Fi, Home network, Port forwarding). Engineering pages stay behind **Advanced**. Light and dark, works on a phone. |
 | 📶 **Internet** | 5G and cable WAN on one page with failover. 5G data plan: quota, renewal day, warn or block. Auto-recovery when the internet stops. |
 | 👪 **Home network** | Every device with its name and address: rename, give a fixed address, block internet. Ad blocking in one switch. |
-| 🌍 **VPN routing** | Several OpenVPN connections, each for its own services: Russian sites through a VPN in Russia, Telegram and WhatsApp calls through another. Ready groups from public lists updated weekly (ipverse, itdoginfo, RIPEstat), your own ASNs, networks and domains, kill switch. Everything else goes direct. |
-| ☎️ **VoIP gateway** | Asterisk 20: SIP trunks (Zadarma, Novofon, du, Etisalat), a main PBX (FreePBX, MikoPBX) behind the router, routing by number prefix, SIP phones, call statistics (ASR, ACD) and call-flow diagram. |
+| 🌍 **VPN routing** | OpenVPN and VLESS (Remnawave subscription, sing-box, the fastest server per country group), each for its own services: Russian sites through a VPN in Russia, Telegram and WhatsApp calls through another. Or the other way round: everything through one VPN, chosen groups (all Russian networks) direct. Ready groups from public lists updated weekly (ipverse, itdoginfo, RIPEstat), your own ASNs, networks and domains, kill switch. A VPN that stops answering is bypassed until it works again. |
+| 🔗 **Tailscale** | Reach the router and every device behind it from anywhere, or use it as an exit node. One page: enable, log in, devices of the tailnet. |
+| ☎️ **VoIP gateway** | Asterisk 20: SIP trunks (Zadarma, Novofon, du, Etisalat), a main PBX (FreePBX, MikoPBX) behind the router, routing by number prefix, SIP phones, call statistics (ASR, ACD) and call-flow diagram. Calls on the SIM (VoLTE) ring the SIP phones and the analog phone in HD (16 kHz). Door stations (Dahua VTO and others) as SIP phones that ring a group. |
 | 📞 **Analog phone** | A normal phone on the FXS port: ring, dial tone, caller ID with name and clock, voicemail with stutter dial tone. |
 | 📊 **Traffic insights** | Which applications and devices use the internet (DPI), by category, today or 7 days. Traffic priority by class: voice first, downloads last. |
 | 🔔 **Telegram** | SMS, missed calls, voicemail and a daily or weekly report from your own bot. |
@@ -47,7 +48,7 @@ on the vendor kernel.
 - The analog phone and SMS sending use vendor programs that cannot be shipped. Copy them from **your own** stock
   firmware with [`scripts/import-stock.sh`](scripts/import-stock.sh) ([SMS](docs/SMS.md), [VoIP](docs/SIPGW.md)).
   They survive updates.
-- The SIM is used for data. Calls over the cellular network (VoLTE) are not bridged yet.
+- Outgoing calls through the SIM (from the analog phone) are written but not tested yet.
 - No WireGuard yet: the vendor kernel has no WireGuard module.
 
 <a id="русский"></a>
@@ -64,8 +65,9 @@ D-Link DWR-2000M A3 (MediaTek MT6890, 5G SA/NSA) на OpenWrt 24.10.8. Ядро 
 | 🏠 **Простой интерфейс** | Главная, Обзор и Карта сети; на каждую задачу своя страница (Интернет, Wi‑Fi, Домашняя сеть, Проброс портов). Инженерные страницы спрятаны за кнопкой **Advanced**. Светлая и тёмная тема, работает с телефона. |
 | 📶 **Интернет** | 5G и кабель на одной странице, с резервированием. Пакет трафика 5G: объём, день обновления, предупреждение или блокировка. Авто-восстановление, если интернет пропал. |
 | 👪 **Домашняя сеть** | Все устройства с именем и адресом: переименовать, закрепить адрес, отключить интернет. Блокировка рекламы одним переключателем. |
-| 🌍 **Маршрутизация через VPN** | Несколько OpenVPN-подключений, каждое для своих сервисов: российские сайты через VPN в России, звонки Telegram и WhatsApp через другой. Готовые группы из открытых списков с еженедельным обновлением (ipverse, itdoginfo, RIPEstat), свои ASN, сети и домены, kill switch. Остальное идёт напрямую. |
-| ☎️ **VoIP-шлюз** | Asterisk 20: SIP-транки (Zadarma, Novofon, du, Etisalat), основная АТС (FreePBX, MikoPBX) за роутером, маршрутизация по префиксу номера, SIP-телефоны, статистика звонков (ASR, ACD) и схема прохождения вызовов. |
+| 🌍 **Маршрутизация через VPN** | OpenVPN и VLESS (подписка Remnawave, sing-box, самый быстрый сервер в группе стран), каждое подключение для своих сервисов: российские сайты через VPN в России, звонки Telegram и WhatsApp через другой. Или наоборот: всё через один VPN, а выбранные группы (все российские сети) напрямую. Готовые группы из открытых списков с еженедельным обновлением (ipverse, itdoginfo, RIPEstat), свои ASN, сети и домены, kill switch. Если VPN перестал отвечать, трафик идёт мимо него, пока он не заработает. |
+| 🔗 **Tailscale** | Доступ к роутеру и всем устройствам за ним откуда угодно, или выход в интернет через роутер (exit node). Одна страница: включить, войти, устройства tailnet. |
+| ☎️ **VoIP-шлюз** | Asterisk 20: SIP-транки (Zadarma, Novofon, du, Etisalat), основная АТС (FreePBX, MikoPBX) за роутером, маршрутизация по префиксу номера, SIP-телефоны, статистика звонков (ASR, ACD) и схема прохождения вызовов. Звонки на SIM (VoLTE) звонят на SIP-телефоны и аналоговую трубку в HD (16 кГц). Домофонные панели (Dahua VTO и другие) как SIP-телефоны, звонящие на группу. |
 | 📞 **Аналоговый телефон** | Обычный телефон в порт FXS: звонок, гудок, номер и имя звонящего с часами, голосовая почта с прерывистым гудком. |
 | 📊 **Анализ трафика** | Какие приложения и устройства расходуют интернет (DPI), по категориям, за сегодня или 7 дней. Приоритет по классу трафика: голос первым, загрузки последними. |
 | 🔔 **Telegram** | SMS, пропущенные звонки, голосовая почта и ежедневный или еженедельный отчёт через ваш бот. |
@@ -77,7 +79,7 @@ D-Link DWR-2000M A3 (MediaTek MT6890, 5G SA/NSA) на OpenWrt 24.10.8. Ядро 
 - Аналоговый телефон и отправка SMS используют вендорские программы, которые нельзя распространять. Скопируйте их из
   **своей** стоковой прошивки скриптом [`scripts/import-stock.sh`](scripts/import-stock.sh)
   ([SMS](docs/SMS.md), [VoIP](docs/SIPGW.md)). При обновлениях они сохраняются.
-- SIM-карта используется для данных. Звонки через сотовую сеть (VoLTE) пока не подключены к шлюзу.
+- Исходящие звонки через SIM (с аналоговой трубки) написаны, но ещё не проверены.
 - WireGuard пока нет: в вендорском ядре нет модуля WireGuard.
 
 ## Screenshots / Скриншоты
@@ -127,7 +129,7 @@ tests, image build and checks. A tag `vX.Y.Z` equal to [`VERSION`](VERSION) publ
 
 ## Documentation / Документация
 
-- [VoIP gateway](docs/SIPGW.md) · [VPN routing](docs/VPN-ROUTING.md) · [SMS](docs/SMS.md)
+- [VoIP gateway](docs/SIPGW.md) · [VPN routing](docs/VPN-ROUTING.md) · [Tailscale](docs/TAILSCALE.md) · [SMS](docs/SMS.md)
 - [Engineering notes](docs/README-engineering.md) · [Upstream README](docs/UPSTREAM-README.md) · [Security](SECURITY.md)
 
 ## Credits / Благодарности

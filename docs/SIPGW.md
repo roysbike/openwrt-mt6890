@@ -39,6 +39,34 @@ Call history: `cdr_csv` → `/var/log/asterisk/cdr-csv/Master.csv` (RAM, lost on
 unanswered/congestion logging; rpcd `luci.sipgw history` returns the last 100 rows.
 All come from the official `aarch64_cortex-a53` 24.10 telephony feed. About 10 MB of overlay.
 
+## Calls on the SIM (VoLTE)
+
+`sipgw-sim` ([`package/sipgw-fxs/src/sipgw-sim.c`](../package/sipgw-fxs/src/sipgw-sim.c), section `config sim 'sim'`):
+an incoming call on the SIM rings `sim.ring` (default: every phone, the analog one included) through
+`[sipgw-sim-in]`. When a phone answers, the daemon answers the modem (`ATA`), turns the speech path on and
+carries the voice between the modem's PCM interface and Asterisk over RTP at 16 kHz (L16 from Asterisk,
+G.722 to it: Asterisk 20 takes static L16 as 8 kHz and drops dynamic L16 without SDP). Downlink AGC up to
++20 dB. Hang-up on either side ends both.
+
+Needs: IMS registered on the SIM (`AT+CIREG?` -> `2,1`), the stock speech files (`scripts/import-stock.sh`),
+`asterisk-chan-rtp` + `asterisk-res-rtp-multicast`. Without a voice SIM leave `sim.enabled 0` and
+`fxs.sim_calls 0`: the daemon polls the modem for calls every 0.8 s. Details and pitfalls:
+[session notes §19-20](SESSION-NOTES-2026-12-05.md).
+
+## Door stations (intercom panels)
+
+A phone with `option ring` is a door station, for example a Dahua VTO registered as a SIP phone:
+
+    config phone
+    	option ext '900'
+    	option name 'Door (Dahua VTO)'
+    	option secret '<14+ random chars>'
+    	option ring 'all'        # or a list: '300 301 310'
+
+Whatever number the panel dials rings those phones (60 s, caller name = its name); phones reach the panel by
+dialling its extension. Door stations are not part of "all phones" for SIM calls and trunks. Opening the door
+with a key press is planned (the panel's own DTMF code, or Asterisk calling its openDoor HTTP API).
+
 ## Configuration reference (`/etc/config/sipgw`)
 
 ### `general`

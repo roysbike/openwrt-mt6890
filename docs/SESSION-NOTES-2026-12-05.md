@@ -442,3 +442,24 @@ call on the handset (caller ID with the shorter first pause included).
 - Router 2: extension 900 "Door (Dahua VTO)", ring all. Door opening on "0"
   (DTMF in the VTO, or Asterisk calling the VTO's openDoor HTTP API) is next,
   once the panel's IP is known.
+
+### 22. Router 2: Ethernet WAN, everything-but-Russia through Europe, Tailscale (2026-12-10)
+- Router 2 (no paid SIM) gets internet on LAN2/WAN from router 1 (`ethwan.main.mode failover`,
+  primary ethwan); its LAN moved to 192.168.1.0/24 (overlap with the home 192.168.70.0/24 broke routing).
+  SSH from the WAN side is allowed for 192.168.70.0/24 only (firewall rule added by the user); WAN address
+  192.168.70.165.
+- VLESS settings copied from router 1. One tunnel "EU" (PL, DE, NL, SE, FI; urltest picks the fastest,
+  tolerance 80 ms) with `default 1`; all Russian networks, Gosuslugi/banks lists, 2ip.ru, Novofon `direct`.
+  Measured: 206 Mbit/s direct, 55 Mbit/s through the tunnel; the exit is in the UK for "Poland 1" (a cascade
+  in the panel). 2 of 54 subscription servers use XHTTP, which sing-box does not have: skipped.
+- New in VPN routing: `default` tunnel, `direct` services, health probes every minute (2 failures -> direct,
+  first success -> back), subscription retry every 30 min after a failure, and a fix for the apply lock that
+  the background name lookups kept (busybox ash keeps a copy of a redirected fd: close it with `exec`).
+- Tailscale: `scripts/install-tailscale.sh` builds 1.106.4 from the release tag with the OpenWrt package's
+  flags (24.10 has 1.80.3, flagged vulnerable), kept xz-compressed (7.4 MB) and unpacked to RAM. Zone
+  `tailscale` (netfilter-mode off), mwan3 rule for 100.64.0.0/10. Router 2 = 100.66.53.71, LAN route
+  192.168.1.0/24 approved; this PC joined the tailnet (`--accept-routes`): `ssh router2`, and
+  192.168.1.x is reachable. LuCI answers 403 + `x-luci-login-required` before login: that is the login page.
+- mt6890-backup: snapshots leave out imported vendor files and the tailscale binary (2.2 MB -> 150 KB) and
+  drop old ones while the flash has less than 4 MiB free.
+- Router 1: only the SIM/voice rollout (sipgw-sim off there: data-only SIM, no IMS).
