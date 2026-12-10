@@ -475,3 +475,17 @@ call on the handset (caller ID with the shorter first pause included).
   `uci-defaults/89-mt6890-mac`: br-lan = ETH_MAC, eth0.2 = ETH_MAC+1, unless set. Router 2 WAN now stays
   192.168.70.207.
 - Tailscale once stayed stuck without the coordination server after a reboot: hotplug hook + cron watchdog.
+
+### 24. Settings lost on firmware update: found and fixed (2026-12-11)
+- Debug run (platform.sh logging to the old slot's rootfs_data): the backup (11.9 MB) was there, the new
+  slot attached (rootfs_data autoresized to 29 MiB), but `mount -t ubifs /dev/ubi7_1` failed with EINVAL.
+  In the stage2 ramfs /dev has no node for a volume attached there; ubifs then parses "/dev/ubi7_1" as a
+  volume name and gives up. Reproduced on the idle slot: in the normal system the same mount works
+  ("default file-system created"). Fix: mount by name (`ubiD_N`), then the /dev path.
+- The image never had the fork's package/mt6890-sysupgrade: build staged only LuCI apps and base-files,
+  the hooks came from the port's base image. stage-fork-files.sh now stages it.
+- mt6890-tailscale is enabled in the image (a restore does not carry rc.d links; it is idle while disabled).
+- Verified on router 2: 2a13af2 flashed from c0fb380 with the fixed hooks kept everything (a marker in
+  system.notes, firewall rule, Wi-Fi, VPN, SIP, vendor voice/SMS files and tailscale through keep.d);
+  slot B confirmed. Router 1 can now be updated, but runs the old hooks: install the fixed
+  /lib/upgrade/platform.sh there before flashing.
