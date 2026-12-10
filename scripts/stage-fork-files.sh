@@ -49,6 +49,13 @@ if [ -d "$FT" ]; then
 	echo "staged mt6890-luci-footer"
 fi
 
+# mt6890-sysupgrade (A/B upgrade hooks): the base image has the port's build;
+# the fork's copy carries fixes (files/ is installed as-is by its Makefile)
+if [ -d "$REPO/package/mt6890-sysupgrade/files" ]; then
+	copy_tree "$REPO/package/mt6890-sysupgrade/files" /
+	echo "staged mt6890-sysupgrade"
+fi
+
 # target overlay (base-files): the fork's scripts, services, defaults
 copy_tree "$REPO/target/linux/mt6890/base-files" /
 echo "staged target base-files"
