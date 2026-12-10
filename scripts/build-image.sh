@@ -209,11 +209,14 @@ open(dst, 'wb').write(d + b'\xff' * (size - len(d)))
 PY
 
 # stock web UI package: the stock sysupgrade writes *.squashfs raw into the
-# idle slot's rootfs partition and switches the A/B record; it only checks
-# that the file is a tar.gz whose vendor_info ENDC matches the modem.
+# idle slot's rootfs partition and switches the A/B record. It checks that
+# the file is a tar.gz whose vendor_info ENDC matches the modem (1.43) and,
+# since stock 1.50, that MANUFACTURER, MODEL and OPERATOR match the unit's
+# /etc/vendor_info (OPERATOR is the carrier variant: STOCK_OPERATOR).
 STK="$WORK/stock"; rm -rf "${STK:?}"; mkdir -p "$STK"
 cp "$OUT/$NAME-sysupgrade.bin" "$STK/openwrt-fork-rootfs.squashfs"
-printf 'ENDC=%s\n' "${ENDC:-ENDC_211028}" > "$STK/vendor_info"
+printf 'MANUFACTURER=D-Link\nMODEL=DWR-2000M\nOPERATOR=%s\nENDC=%s\n' \
+	"${STOCK_OPERATOR:-ETISALAT}" "${ENDC:-ENDC_211028}" > "$STK/vendor_info"
 # plain ustar owned by root (busybox tar on the stock firmware), fixed mtime
 tar -C "$STK" --format=ustar --owner=0 --group=0 --numeric-owner \
 	--mtime="@${SOURCE_DATE_EPOCH:-0}" -cf - vendor_info openwrt-fork-rootfs.squashfs |

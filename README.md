@@ -101,7 +101,7 @@ Files are on the [Releases](https://github.com/roysbike/openwrt-mt6890/releases/
 |---|---|
 | **This fork or the Mr-JoE1 port** · Этот форк или порт Mr-JoE1 | **System → Backup / Flash firmware → Flash image**, file `…-sysupgrade.bin`, keep settings. The update goes to the idle slot. · Файл `…-sysupgrade.bin`, с сохранением настроек. Пишется в свободный слот. |
 | **Stock D-Link firmware** · Стоковая прошивка D-Link | From a PC on the router's LAN: · С компьютера в сети роутера: <br>`curl -fsSL https://raw.githubusercontent.com/roysbike/openwrt-mt6890/main/scripts/install.sh \| sh` <br>It turns on SSH on the stock firmware, checks the image and writes the idle slot; the stock firmware stays in the other one. · Включает SSH в стоке, проверяет образ и пишет свободный слот; сток остаётся во втором. |
-| **Stock web UI** (experimental) · Стоковый веб-интерфейс (экспериментально) | **Firmware upgrade**, file `…-stock-webui.tar.gz`. Untested: use the installer above if you can. · Файл `…-stock-webui.tar.gz`. Не проверено: по возможности используйте установщик выше. |
+| **Stock web UI** (experimental) · Стоковый веб-интерфейс (экспериментально) | **Local upgrade**, file `…-stock-webui.bin`. Stock 1.50 also checks the carrier variant in `vendor_info` (default `OPERATOR=ETISALAT`; other variants: rebuild with `STOCK_OPERATOR=…`, the value is in the unit's `/etc/vendor_info`). · Файл `…-stock-webui.bin`. Сток 1.50 сверяет вариант оператора (`OPERATOR=ETISALAT` по умолчанию, для других — пересборка с `STOCK_OPERATOR=…`). |
 
 Back to stock: the other slot still has it ([Recovery](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Recovery)).
 Вернуться на сток: он остаётся во втором слоте ([Recovery](https://github.com/Mr-JoE1/openwrt-mt6890/wiki/Recovery)).

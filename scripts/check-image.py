@@ -141,7 +141,10 @@ def main():
             n = t.getnames()
             check(sorted(n) == ['openwrt-fork-rootfs.squashfs', 'vendor_info'], 'stock package members %s' % n)
             vi = t.extractfile('vendor_info').read().decode()
-            check(vi.startswith('ENDC='), 'vendor_info carries ENDC')
+            keys = dict(l.split('=', 1) for l in vi.splitlines() if '=' in l)
+            check(keys.get('ENDC', '').startswith('ENDC_'), 'vendor_info carries ENDC')
+            check(keys.get('MANUFACTURER') == 'D-Link' and keys.get('MODEL') == 'DWR-2000M' and keys.get('OPERATOR'),
+                  'vendor_info carries MANUFACTURER/MODEL/OPERATOR (stock 1.50 check)')
             r = t.extractfile('openwrt-fork-rootfs.squashfs').read()
             check(r == data, 'stock package rootfs is the same UBI image')
             check(all(m.uid == 0 and m.gid == 0 and m.uname in ('', 'root') for m in t.getmembers()),
