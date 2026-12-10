@@ -489,3 +489,18 @@ call on the handset (caller ID with the shorter first pause included).
   system.notes, firewall rule, Wi-Fi, VPN, SIP, vendor voice/SMS files and tailscale through keep.d);
   slot B confirmed. Router 1 can now be updated, but runs the old hooks: install the fixed
   /lib/upgrade/platform.sh there before flashing.
+
+### 25. Settings that do not fit (2026-12-11)
+After the 2a13af2 flash the speech services died with a bus error: the vendor
+`libxml2.so.2` came back truncated and `libz.so.1` missing. The first boot of a
+new slot unpacks the settings archive into rootfs_data while the archive itself
+still sits there; with the 7 MB tailscale binary kept, archive (11.9 MB) plus
+contents (14 MB) did not fit, and the last files in the archive were cut.
+Slot A's rootfs_data is also smaller (17.3 MB) than B's (23.9 MB).
+Fix (ca98fea): tailscaled ships in the image (`scripts/build-tailscale.sh`), it
+is no longer kept, and `platform_pre_upgrade` refuses the upgrade, writing
+nothing, when archive plus contents exceed the target slot's room
+(`mt6890_backup_fits`). Router 2 flashed to ca98fea: everything kept, voice
+services up, slot A confirmed. A copy of the vendor voice/SMS files is kept
+off-router in backups/router2/vendor/. Router 1 needs the new
+`/lib/upgrade/platform.sh` and keep.d before its next flash.
