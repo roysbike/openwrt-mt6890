@@ -57,7 +57,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/cache
-          key: image-cache-${{ hashFiles('image/base.env', 'scripts/build-sing-box.sh') }}
+          key: image-cache-${{ hashFiles('image/base.env', 'scripts/build-sing-box.sh', 'scripts/build-tailscale.sh') }}
       - name: Build
         run: scripts/build-image.sh --version "$(cat VERSION)-ci.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}"
       - name: Check image

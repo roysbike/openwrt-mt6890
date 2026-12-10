@@ -151,6 +151,11 @@ SBXZ="$CACHE/sing-box-${SING_BOX_VERSION:-1.14.8}.xz"
 [ -s "$SBXZ" ] || bash "$REPO/scripts/build-sing-box.sh" "$SBXZ"
 install -D -m 0644 "$SBXZ" "$R/usr/lib/mt6890-vless/sing-box.xz"
 
+log "building Tailscale"
+TSXZ="$CACHE/tailscale-${TS_VERSION:-1.106.4}.xz"
+[ -s "$TSXZ" ] || bash "$REPO/scripts/build-tailscale.sh" "$TSXZ"
+install -D -m 0644 "$TSXZ" "$R/usr/lib/mt6890-tailscale/tailscaled.xz"
+
 # enable the fork's services like an image build's postinst does
 enable() {
 	local s="$1" f="$R/etc/init.d/$1" st sp

@@ -5,16 +5,18 @@ tailnet, or use the router as an exit node.
 
 ## Install (once per router)
 
-The binary is not in the firmware image (23 MB). From this repository:
+The image ships `tailscaled` (CLI included) xz-compressed (~7.4 MB) as
+`/usr/lib/mt6890-tailscale/tailscaled.xz`, built by `scripts/build-tailscale.sh` from the
+release tag on GitHub with the OpenWrt package's tags and version stamp (default 1.106.4;
+OpenWrt 24.10 only has 1.80.x, which the admin console flags as vulnerable; `TS_VERSION`
+picks another). The login state in `/etc/tailscale/` is kept across firmware updates.
+
+To put a newer version on a running router without reflashing:
 
     scripts/install-tailscale.sh root@<router> [-i <ssh key>]
 
-It builds `tailscaled` (CLI included) from the release tag on GitHub with the
-OpenWrt package's tags and version stamp (default 1.106.4; OpenWrt 24.10 only
-has 1.80.x, which the admin console flags as vulnerable; set `TS_VERSION` for
-another one) and stores it xz-compressed (~7.5 MB) as
-`/usr/lib/mt6890-tailscale/tailscaled.xz`. Run it again to update. The binary is kept across
-firmware updates, like the login state in `/etc/tailscale/`.
+It writes the same file to the overlay (it then shadows the image's copy until the next
+firmware update).
 
 ## Use
 
