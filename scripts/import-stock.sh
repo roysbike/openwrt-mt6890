@@ -36,7 +36,7 @@ for set in "$@"; do
 		for l in libasound.so.2 libaudio-ctrl-service-interface.so libaudioparamparser.so \
 			libmipc_msg.so libmodemafectrl.so libmtk_audio_mixer_ctrl.so libql_at.so \
 			libql_mipc.so libql_qlog.so libqlaudio.so libqlslic.so libqlvoice.so \
-			libspeech_dmn.so libspeech_drv.so libstdc++.so.6 libsystemlib.so \
+			libspeech_dmn.so libspeech_drv.so libspeechparser_vendor.so libstdc++.so.6 libsystemlib.so \
 			libxml2.so.2 libz.so.1; do
 			cp_one usr/lib "$l" "$V/lib"
 		done
@@ -44,6 +44,10 @@ for set in "$@"; do
 		mkdir -p "$V/etc"
 		rm -rf "$V/etc/audio"
 		cp -a "$SRC/etc/audio" "$V/etc/audio"
+		# speech parameters: speech_daemon reads them for every call and
+		# crashes without them (no audio on SIM calls)
+		rm -rf "$V/etc/audio_param"
+		cp -a "$SRC/system/etc/audio_param" "$V/etc/audio_param"
 		printf "config speech_property 'property'\n" > "$V/etc/speech_property"
 		chmod 755 "$V"/bin/*
 		echo "voice: $(find "$V" -type f | wc -l) files in ${V#$DST}"

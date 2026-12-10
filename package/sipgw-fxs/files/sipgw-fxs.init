@@ -42,9 +42,17 @@ start_service() {
 	# automatic gain on the earpiece (quiet callers), on unless fxs.agc=0
 	local agc
 	config_get_bool agc fxs agc 1
+	# calls on the SIM (VoLTE) ring the phone, unless fxs.sim_calls=0
+	local sim simopt=""
+	config_get_bool sim fxs sim_calls 1
+	[ "$sim" = 1 ] && simopt="-S"
 
 	mkdir -p /tmp/ap_speech; touch /tmp/ap_speech/speech.config
 	[ -e /etc/audio ] || ln -s "$V/etc/audio" /etc/audio
+	# speech_daemon: parameters under /system/etc/audio_param, settings in
+	# /etc/config/speech_property (SIM calls have no audio without them)
+	[ -d "$V/etc/audio_param" ] && [ ! -e /system/etc/audio_param ] && { mkdir -p /system/etc; ln -s "$V/etc/audio_param" /system/etc/audio_param; }
+	[ -e /etc/config/speech_property ] || cp "$V/etc/speech_property" /etc/config/speech_property 2>/dev/null
 
 	# start order as in stock: speech_daemon, then the AFE server, then
 	# audio-ctrl-service (it hangs without the other two)
@@ -69,7 +77,7 @@ start_service() {
 	procd_open_instance bridge
 	# the SLIC library blocks in ql_slic_init() until audio-ctrl-service has
 	# made its FIFOs, so wait for them (procd starts instances together)
-	procd_set_param command /bin/sh -c 'i=0; while [ ! -p /tmp/audio_ctrl_service/speech_flow_upper_rcv ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sleep 2; exec /usr/sbin/sipgw-fxs "$@"' sipgw-fxs -e "$ext" -p "$port" -t "$tmo" -C "$cid" -E "$aec" -G "$agc" $mbox
+	procd_set_param command /bin/sh -c 'i=0; while [ ! -p /tmp/audio_ctrl_service/speech_flow_upper_rcv ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sleep 2; exec /usr/sbin/sipgw-fxs "$@"' sipgw-fxs -e "$ext" -p "$port" -t "$tmo" -C "$cid" -E "$aec" -G "$agc" $simopt $mbox
 	procd_set_param env LD_LIBRARY_PATH="$V/lib" SIPGW_FXS_SECRET="$secret" TZ="$(cat /etc/TZ 2>/dev/null)"
 	procd_set_param respawn 3600 5 0
 	procd_set_param term_timeout 2

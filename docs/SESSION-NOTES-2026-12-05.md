@@ -392,3 +392,20 @@ call on the handset (caller ID with the shorter first pause included).
   the SIP provider's network (AS216236) via the Russia location (Hysteria2).
   Some RU sites (gosuslugi) refuse that exit; "white" servers exit in FI and
   drop some RU sites.
+
+### 19. SIM (VoLTE) calls on the analog phone (2026-12-10, router 2)
+- IMS: as stock's "IMS on with APN": `mipc_wan_cli --apn_profile_set ims`, radio off,
+  `AT+CIREG=2`, radio on, `--ims_set_config 3` (+ `AT+EIMSCFG=1,0,0,0,1,1`). CIREG 2,1 = registered.
+  Calls that arrive before IMS registers are not delivered (operator sends a missed-call SMS).
+- Incoming calls are seen with `AT+CLCC` (`1,1,4,20,…` = MT, incoming, IMS). sipgw-fxs `-S`
+  (uci `sipgw.fxs.sim_calls`, default 1) polls it, rings the phone with caller ID "SIM",
+  answers with `ATA` on off-hook, `AT+CHUP` on on-hook.
+- Audio: `audio_ctrl_service_speech_on()` (stock "speech on"). The SLIC library already turns
+  it on at init and the service ignores a repeated on, so the bridge cycles it off -> on when the
+  call is active and leaves it on afterwards (never off: the SLIC needs the PCM clock).
+- speech_daemon crashed on every call (silence, the network dropped the call after ~20 s):
+  it needs `libspeechparser_vendor.so` and `/system/etc/audio_param/*.xml` (28 files, 216 KB),
+  both now in `import-stock.sh voice`; the init links /system/etc/audio_param and creates
+  /etc/config/speech_property. Re-run the voice import on routers imported before this.
+- Open: `mipc_wan_cli` logs every poll, so logread only holds ~30 s; SIM -> SIP phones (stage 2).
+- mt6890-backup no longer puts older snapshots into a new one (they doubled in size).

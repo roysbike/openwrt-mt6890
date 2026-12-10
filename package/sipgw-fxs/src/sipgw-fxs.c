@@ -55,6 +55,7 @@ static int opt_cid = 2;            /* caller ID for ql_slic_set_cid: 0 DTMF, 1 F
 static const char *opt_lib = "libqlslic.so";
 static const char *opt_mbox;          /* voicemail box, e.g. 1@sipgw: stutter dial tone while it has new messages */
 static int opt_lamp;                  /* also send the FSK message lamp (the DXS library rings the phone briefly with it) */
+static int opt_sim;                   /* calls on the SIM (VoLTE) ring the phone; audio stays on the modem's own speech path */
 
 static void logm(int prio, const char *fmt, ...)
 {
@@ -88,6 +89,7 @@ static int (*slic_set_ring)(int on);
 static int (*slic_set_cid)(int type, const char *num, const char *name);
 
 static int evpipe[2] = { -1, -1 };
+static volatile sig_atomic_t quit;
 
 /* ---------------------------------------------------------------- ring cadence
    ql_slic_set_ring(1) fills a cadence (40-byte bit mask, one bit = 50 ms,
@@ -588,8 +590,8 @@ static const char *hdr(const char *msg, const char *key, char *out, size_t sz)
 }
 
 /* ---------------------------------------------------------------- state machine */
-enum st { IDLE, RINGING, DIALTONE, DIALING, CALLING, TALK, BUSY };
-static const char *stname[] = { "idle", "ringing", "dialtone", "dialing", "calling", "talk", "busy" };
+enum st { IDLE, RINGING, DIALTONE, DIALING, CALLING, TALK, BUSY, SIM_RING, SIM_TALK };
+static const char *stname[] = { "idle", "ringing", "dialtone", "dialing", "calling", "talk", "busy", "sim-ringing", "sim-talk" };
 static enum st st = IDLE;
 static int offhook;
 static char in_chan[160];           /* Local;2 channel ringing us */
@@ -681,6 +683,125 @@ static void place_call(void)
 		go_idle_or_busy();
 }
 
+/* ---------------------------------------------------------------- SIM calls
+   A thread polls the modem's call list (AT+CLCC through mipc_wan_cli, the
+   only interface that sees VoLTE calls without the vendor voice client)
+   and reports changes through simpipe; answer / hang-up commands are run
+   by the same thread so the main loop never waits for the modem. */
+enum { SIM_NONE, SIM_INCOMING, SIM_ACTIVE, SIM_OTHER };
+static int simpipe[2] = { -1, -1 };
+static pthread_mutex_t sim_lock = PTHREAD_MUTEX_INITIALIZER;
+static char sim_cmd[64];              /* pending AT command for the thread */
+static char sim_num[40];              /* number of the incoming SIM call */
+
+static int sim_at(const char *at, char *out, size_t sz)
+{
+	char cmd[160], line[256];
+	FILE *f;
+	size_t n = 0;
+	/* system tools, not the stock libs on LD_LIBRARY_PATH */
+	snprintf(cmd, sizeof(cmd), "export LD_LIBRARY_PATH=; mipc_wan_cli --at_cmd_old '%s' 2>&1", at);
+	if (!(f = popen(cmd, "r"))) return -1;
+	if (out && sz) out[0] = 0;
+	while (fgets(line, sizeof(line), f))
+		if (out && n + strlen(line) < sz) { strcpy(out + n, line); n += strlen(line); }
+	return pclose(f);
+}
+
+/* Voice path modem <-> SLIC: the stock "speech on" (amixer -D mtk_phonecall
+   cset numid=1 1) is audio_ctrl_service_speech_on() in the stock interface
+   library; audio-ctrl-service then tells the modem and switches the AFE
+   (PCM_2 <-> ETDM). The SLIC library already turns speech on at init (it
+   needs the PCM clock) and the service ignores a repeated "on", so for a
+   SIM call it is cycled off -> on; afterwards it stays on, as after init. */
+static int (*speech_fn)(int);
+static void speech_cycle(void)
+{
+	static int tried;
+	int r0, r1;
+	if (!tried) {
+		void *h = dlopen("libaudio-ctrl-service-interface.so", RTLD_NOW);
+		tried = 1;
+		if (h) speech_fn = (int (*)(int))dlsym(h, "audio_ctrl_service_speech_on");
+		if (!speech_fn) logm(LOG_ERR, "speech: %s", dlerror());
+	}
+	if (!speech_fn) return;
+	r0 = speech_fn(0);
+	usleep(100000);
+	r1 = speech_fn(1);
+	logm(LOG_INFO, "speech restarted for the SIM call: %d/%d", r0, r1);
+}
+
+static void sim_request(const char *at)
+{
+	pthread_mutex_lock(&sim_lock);
+	snprintf(sim_cmd, sizeof(sim_cmd), "%s", at);
+	pthread_mutex_unlock(&sim_lock);
+}
+
+static void *sim_loop(void *arg)
+{
+	char buf[2048], cmd[64], num[40];
+	int last = -1;
+	(void)arg;
+	while (!quit) {
+		const char *l;
+		int ev = SIM_NONE;
+		pthread_mutex_lock(&sim_lock);
+		snprintf(cmd, sizeof(cmd), "%s", sim_cmd);
+		sim_cmd[0] = 0;
+		pthread_mutex_unlock(&sim_lock);
+		if (cmd[0]) { sim_at(cmd, NULL, 0); logm(LOG_INFO, "SIM: %s", cmd); }
+		num[0] = 0;
+		if (sim_at("AT+CLCC", buf, sizeof(buf)) >= 0)
+			for (l = strstr(buf, "+CLCC:"); l; l = strstr(l + 1, "+CLCC:")) {
+				int id, dir, stat;
+				char n[40] = "";
+				if (sscanf(l, "+CLCC: %d,%d,%d,%*d,%*d,\"%39[^\"]\"", &id, &dir, &stat, n) < 3) continue;
+				if (stat == 0 || stat == 1) { ev = SIM_ACTIVE; break; }
+				if (dir == 1 && (stat == 4 || stat == 5)) { ev = SIM_INCOMING; snprintf(num, sizeof(num), "%s", n); }
+				else if (ev == SIM_NONE) ev = SIM_OTHER;
+			}
+		if (ev != last) {
+			unsigned char m = (unsigned char)ev;
+			pthread_mutex_lock(&sim_lock);
+			snprintf(sim_num, sizeof(sim_num), "%s", num);
+			pthread_mutex_unlock(&sim_lock);
+			if (write(simpipe[1], &m, 1) < 0) {}
+			last = ev;
+		}
+		usleep(cmd[0] ? 300000 : 800000);
+	}
+	return NULL;
+}
+
+static void on_sim(int ev)
+{
+	char num[40];
+	pthread_mutex_lock(&sim_lock);
+	snprintf(num, sizeof(num), "%s", sim_num);
+	pthread_mutex_unlock(&sim_lock);
+	logm(LOG_INFO, "SIM call: %s", ev == SIM_INCOMING ? "incoming" : ev == SIM_ACTIVE ? "active" : ev == SIM_NONE ? "none" : "other");
+	switch (ev) {
+	case SIM_INCOMING:
+		if (st == IDLE && !offhook) {
+			caller_id(num, "", "SIM");
+			ring(1);
+			ring_deadline = now_ms() + 120000;
+			set_state(SIM_RING);
+		}
+		break;
+	case SIM_ACTIVE:
+		if (st == SIM_RING) { ring(0); set_state(SIM_TALK); }
+		if (st == SIM_TALK) speech_cycle();
+		break;
+	case SIM_NONE:
+		if (st == SIM_RING) { ring(0); set_state(IDLE); }
+		else if (st == SIM_TALK) { if (offhook) { tone(TONE_BUSY); set_state(BUSY); } else set_state(IDLE); }
+		break;
+	}
+}
+
 static int mwi_want = -1, mwi_sent = -1;  /* new voicemail: 1, none: 0, unknown: -1 */
 static int64_t settle_until;          /* init reports a spurious off-hook */
 static int64_t stutter_until, stutter_next;   /* stutter dial tone = new voicemail */
@@ -696,7 +817,12 @@ static void on_slic(int type, unsigned char d)
 	case EV_OFFHOOK:
 		offhook = 1;
 		logm(LOG_INFO, "off-hook");
-		if (st == RINGING && in_chan[0]) {
+		if (st == SIM_RING) {
+			ring(0);
+			tone(0);
+			sim_request("ATA");
+			set_state(SIM_TALK);
+		} else if (st == RINGING && in_chan[0]) {
 			ring(0);
 			new_uuid();
 			ami_cmd("Action: Setvar\r\nChannel: %s\r\nVariable: FXS_UUID\r\nValue: %s\r\n", in_chan, uuid);
@@ -717,7 +843,8 @@ static void on_slic(int type, unsigned char d)
 			ami_cmd("Action: Hangup\r\nChannel: /^Local\\/%s@sipgw-fxs-out-.*;1$/\r\n", digits);
 		else if (st == CALLING && in_chan[0]) /* incoming, answer in progress */
 			ami_cmd("Action: Hangup\r\nChannel: %s\r\n", in_chan);
-		if (st != RINGING) { call_end(); tone(0); ring(0); set_state(IDLE); }
+		if (st == SIM_TALK) sim_request("AT+CHUP");
+		if (st != RINGING && st != SIM_RING) { call_end(); tone(0); ring(0); set_state(IDLE); }
 		break;
 	case EV_DTMF:
 		c = dtmf_char(d);
@@ -871,7 +998,7 @@ static void as_read(void)
 	as_len -= off;
 }
 
-static volatile sig_atomic_t quit;
+/* quit: declared at the top (the SIM thread reads it) */
 static void on_sig(int s) { (void)s; quit = 1; }
 
 int main(int argc, char **argv)
@@ -879,7 +1006,7 @@ int main(int argc, char **argv)
 	int c, one = 1;
 	struct sockaddr_in a = { .sin_family = AF_INET };
 
-	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:LdE:G:")) != -1) {
+	while ((c = getopt(argc, argv, "e:u:p:c:t:l:C:m:LdE:G:S")) != -1) {
 		switch (c) {
 		case 'e': opt_ext = optarg; break;
 		case 'u': opt_ami_user = optarg; break;
@@ -893,8 +1020,9 @@ int main(int argc, char **argv)
 		case 'd': opt_debug = 1; break;
 		case 'E': opt_aec = atoi(optarg); break;
 		case 'G': opt_agc = atoi(optarg); break;
+		case 'S': opt_sim = 1; break;
 		default:
-			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-E 0|1] [-G 0|1] [-d]\n"
+			fprintf(stderr, "usage: sipgw-fxs [-e ext] [-u ami_user] [-p port] [-c mcc] [-t digit_s] [-l lib] [-C cid_type] [-m mailbox [-L]] [-E 0|1] [-G 0|1] [-S] [-d]\n"
 				"AMI secret is read from $SIPGW_FXS_SECRET\n");
 			return 2;
 		}
@@ -905,6 +1033,7 @@ int main(int argc, char **argv)
 	signal(SIGPIPE, SIG_IGN);
 
 	if (pipe2(evpipe, O_CLOEXEC | O_NONBLOCK) < 0) return 1;
+	if (pipe2(simpipe, O_CLOEXEC | O_NONBLOCK) < 0) return 1;
 	if (slic_load() < 0) return 1;
 	/* ql_slic_init() blocks for ever when the stock voice daemons are not up
 	   yet (speech_daemon fails while the modem boots): give up after 40 s
@@ -928,16 +1057,22 @@ int main(int argc, char **argv)
 	}
 	settle_until = now_ms() + 3000;
 	st = BUSY; set_state(IDLE);          /* writes the state file */
-	logm(LOG_INFO, "ready: extension %s, AudioSocket 127.0.0.1:%d", opt_ext, opt_port);
+	logm(LOG_INFO, "ready: extension %s, AudioSocket 127.0.0.1:%d%s", opt_ext, opt_port, opt_sim ? ", SIM calls on" : "");
+	if (opt_sim) {
+		pthread_t th;
+		if (pthread_create(&th, NULL, sim_loop, NULL) == 0) pthread_detach(th);
+		else logm(LOG_ERR, "SIM thread");
+	}
 
 	while (!quit) {
-		struct pollfd p[4];
-		int n = 0, ip = -1, ia = -1, is = -1, il;
+		struct pollfd p[5];
+		int n = 0, ip = -1, ia = -1, is = -1, il, ism;
 		int64_t t = now_ms(), wait = 1000;
 
 		if (ami_fd < 0 && t >= ami_retry) ami_connect();
 		p[n].fd = evpipe[0]; p[n].events = POLLIN; n++;
 		il = n; p[n].fd = listen_fd; p[n].events = POLLIN; n++;
+		ism = n; p[n].fd = simpipe[0]; p[n].events = POLLIN; n++;
 		if (ami_fd >= 0) { ia = n; p[n].fd = ami_fd; p[n].events = POLLIN; n++; }
 		if (as_fd >= 0) { is = n; p[n].fd = as_fd; p[n].events = POLLIN; n++; }
 		ip = 0;
@@ -951,6 +1086,10 @@ int main(int argc, char **argv)
 			while (read(evpipe[0], m, 2) == 2) on_slic(m[0], m[1]);
 		}
 		if (p[il].revents & POLLIN) as_accept();
+		if (p[ism].revents & POLLIN) {
+			unsigned char m;
+			while (read(simpipe[0], &m, 1) == 1) on_sim(m);
+		}
 		if (ia >= 0 && ami_fd >= 0 && p[ia].revents & (POLLIN | POLLHUP | POLLERR)) ami_read();
 		if (is >= 0 && as_fd >= 0 && p[is].revents & (POLLIN | POLLHUP | POLLERR)) as_read();
 
@@ -959,7 +1098,7 @@ int main(int argc, char **argv)
 			if (st == DIALING) place_call();
 			else { tone(TONE_BUSY); set_state(BUSY); }
 		}
-		if (st == RINGING && t >= ring_deadline) go_idle_or_busy();
+		if ((st == RINGING || st == SIM_RING) && t >= ring_deadline) go_idle_or_busy();
 		if (stutter_until && (st != DIALTONE || digits[0])) stutter_until = 0;
 		if (stutter_until && st == DIALTONE && t >= stutter_next) {
 			if (t >= stutter_until) { tone(TONE_DIAL); stutter_until = 0; }

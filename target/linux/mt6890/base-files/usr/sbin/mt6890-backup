@@ -5,7 +5,7 @@
 #   mt6890-backup restore F   unpack snapshot F over / (like LuCI restore);
 #                             a snapshot of the current state is taken first.
 #                             Services are not restarted: reload or reboot.
-# Snapshots are `sysupgrade -b` archives: /etc/config, changed conffiles,
+# Snapshots hold what `sysupgrade -b` saves (minus older snapshots): /etc/config, changed conffiles,
 # /etc/sysupgrade.conf entries (Asterisk keys/configs are added there).
 # They hold secrets (Wi-Fi keys, SIP passwords): the directory is 0700.
 # Keeps the newest $KEEP (default 15). POSIX sh (busybox ash).
@@ -33,7 +33,13 @@ save() {
 	mkdir -p "$DIR" && chmod 700 "$DIR"
 	ensure_keep
 	f="$DIR/$(date +%Y%m%d-%H%M%S)-$label.tar.gz"
-	sysupgrade -b "$f" >/dev/null 2>&1 || { rm -f "$f"; die "sysupgrade -b failed"; }
+	# the files `sysupgrade -b` would save, minus the snapshots themselves
+	# (/root/backups is kept across upgrades, so each snapshot used to
+	# contain all older ones and the size doubled every time)
+	sysupgrade -l 2>/dev/null | grep -v "^$DIR/" | sed 's|^/||' > "$DIR/.list" &&
+		[ -s "$DIR/.list" ] && tar -C / -czf "$f" -T "$DIR/.list" 2>/dev/null ||
+		{ rm -f "$f" "$DIR/.list"; die "backup failed"; }
+	rm -f "$DIR/.list"
 	chmod 600 "$f"
 	prune
 	echo "$f"
