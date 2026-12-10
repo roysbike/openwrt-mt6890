@@ -114,14 +114,15 @@ for p in $(pkglist "$REPO/image/packages-add.txt"); do
 done
 # the base image's own packages at the feed's current versions (security
 # fixes): everything upgradable except kernel modules and the kernel, which
-# belong to the vendor kernel, and the bootstrap theme (its footer belongs to
-# the port's mt6890-luci-footer)
-UPG="$("${OPKG[@]}" list-upgradable 2>/dev/null | awk '{print $1}' | grep -vE '^(kmod-|kernel$|base-files$|luci-theme-bootstrap$)' | tr '\n' ' ' || true)"
+# belong to the vendor kernel, and LuCI: the port builds it with its own
+# changes (the Wi-Fi page knows the MediaTek driver, its footer replaces the
+# bootstrap one) that the feed's packages would overwrite
+UPG="$("${OPKG[@]}" list-upgradable 2>/dev/null | awk '{print $1}' | grep -vE '^(kmod-|kernel$|base-files$|luci-)' | tr '\n' ' ' || true)"
 if [ -n "$UPG" ]; then
 	log "upgrading $(echo $UPG | wc -w) packages to the feed versions"
 	# shellcheck disable=SC2086
 	"${OPKG[@]}" upgrade $UPG >"$WORK/opkg-upgrade.log" 2>&1 || { tail -n 30 "$WORK/opkg-upgrade.log" >&2; die "opkg upgrade failed"; }
-	left="$("${OPKG[@]}" list-upgradable 2>/dev/null | awk '{print $1}' | grep -vE '^(kmod-|kernel$|base-files$|luci-theme-bootstrap$)' | tr '\n' ' ' || true)"
+	left="$("${OPKG[@]}" list-upgradable 2>/dev/null | awk '{print $1}' | grep -vE '^(kmod-|kernel$|base-files$|luci-)' | tr '\n' ' ' || true)"
 	[ -z "$left" ] || die "still upgradable after upgrade: $left"
 fi
 rm -rf "$R/tmp/"* "$R/var/opkg-lists" 2>/dev/null || true
