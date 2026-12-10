@@ -9,9 +9,11 @@ The binary is not in the firmware image (23 MB). From this repository:
 
     scripts/install-tailscale.sh root@<router> [-i <ssh key>]
 
-It downloads the official OpenWrt 24.10 package on your computer, checks it
-against the OpenWrt package index, and stores `tailscaled` xz-compressed
-(~6 MB) as `/usr/lib/mt6890-tailscale/tailscaled.xz`. It is kept across
+It builds `tailscaled` (CLI included) from the release tag on GitHub with the
+OpenWrt package's tags and version stamp (default 1.106.4; OpenWrt 24.10 only
+has 1.80.x, which the admin console flags as vulnerable; set `TS_VERSION` for
+another one) and stores it xz-compressed (~7.5 MB) as
+`/usr/lib/mt6890-tailscale/tailscaled.xz`. Run it again to update. The binary is kept across
 firmware updates, like the login state in `/etc/tailscale/`.
 
 ## Use
@@ -34,3 +36,9 @@ firmware updates, like the login state in `/etc/tailscale/`.
   the LAN subnet), `exit_node`. `/etc/init.d/mt6890-tailscale up` hands them to
   tailscale (`up --reset`, MagicDNS off: the router keeps its own DNS).
 - VPN routing never sends 100.64.0.0/10 to a VPN.
+
+## SSH and the web UI over the tailnet
+
+The `tailscale` zone accepts input, and dropbear/uhttpd listen on all
+addresses, so `ssh root@<router's 100.x address>` and `http://<100.x>/` work
+from any device in the tailnet.
