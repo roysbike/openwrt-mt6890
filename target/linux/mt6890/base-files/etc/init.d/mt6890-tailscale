@@ -9,8 +9,9 @@
 #   /etc/init.d/mt6890-tailscale up   apply the settings / start a login
 START=96
 USE_PROCD=1
-EXTRA_COMMANDS="up"
-EXTRA_HELP="	up	apply settings to tailscale (starts a login if needed)"
+EXTRA_COMMANDS="up watchdog"
+EXTRA_HELP="	up	apply settings to tailscale (starts a login if needed)
+	watchdog	restart tailscaled stuck without the coordination server (cron)"
 
 RUN=/tmp/mt6890-tailscale
 XZ=/usr/lib/mt6890-tailscale/tailscaled.xz
@@ -71,6 +72,8 @@ net_setup() {
 }
 
 start_service() {
+	grep -q "mt6890-tailscale watchdog" /etc/crontabs/root 2>/dev/null ||
+		echo '*/5 * * * * /etc/init.d/mt6890-tailscale watchdog' >> /etc/crontabs/root
 	local en
 	config_load mt6890-tailscale
 	config_get_bool en main enabled 0
@@ -88,6 +91,20 @@ start_service() {
 }
 
 stop_service() { [ -x $RUN/tailscaled ] && $RUN/tailscaled --cleanup >/dev/null 2>&1; return 0; }
+
+# Started before the uplink, tailscaled can stay stuck on "Unable to connect
+# to the Tailscale coordination server": restart it, at most every 10 min.
+watchdog() {
+	local T=$RUN/tailscale last now
+	[ "$(uci -q get mt6890-tailscale.main.enabled)" = 1 ] || return 0
+	[ -x "$T" ] || return 0
+	$T status 2>&1 | grep -q "Unable to connect to the Tailscale coordination server" || return 0
+	now=$(date +%s); last=$(cat $RUN/watchdog 2>/dev/null || echo 0)
+	[ $((now - last)) -ge 600 ] || return 0
+	echo "$now" > $RUN/watchdog
+	logger -t mt6890-tailscale "no connection to the coordination server: restarting tailscaled"
+	restart
+}
 
 up() {
 	local lan exit adv="" net

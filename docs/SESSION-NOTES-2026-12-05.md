@@ -463,3 +463,15 @@ call on the handset (caller ID with the shorter first pause included).
 - mt6890-backup: snapshots leave out imported vendor files and the tailscale binary (2.2 MB -> 150 KB) and
   drop old ones while the flash has less than 4 MiB free.
 - Router 1: only the SIM/voice rollout (sipgw-sim off there: data-only SIM, no IMS).
+
+### 23. Flash of ff81790 on router 2: settings lost, restored; fixed MACs (2026-12-10)
+- `sysupgrade -v` of v4.0.0-rc.20261210+ff81790 (packages upgraded to the 24.10 feed versions, LuCI left
+  out: the port's wireless.js) booted slot B without the settings: fresh defaults, no vendor files. Cause not
+  found yet (the logs went with the reboot); flashing router 1 waits for it. Restored with `sysupgrade -r` of
+  the pre-flash backup, vendor files (sipgw-fxs, mt6890-sms, tailscale) copied from slot A's rootfs_data
+  (ubiattach mtd29, ubifs mounted ro). Tailscale kept its identity.
+- The Ethernet driver makes a random MAC each boot (WAN address changed on every reboot). The factory data
+  `/customer/cpe/code/user_code` (mounted by mt6890-mts, START=00) has SN, WIFI_MAC and ETH_MAC (label MAC).
+  `uci-defaults/89-mt6890-mac`: br-lan = ETH_MAC, eth0.2 = ETH_MAC+1, unless set. Router 2 WAN now stays
+  192.168.70.207.
+- Tailscale once stayed stuck without the coordination server after a reboot: hotplug hook + cron watchdog.

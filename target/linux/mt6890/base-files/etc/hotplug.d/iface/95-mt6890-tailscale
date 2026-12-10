@@ -1,0 +1,16 @@
+#!/bin/sh
+# Tailscale (fork addition): when an internet uplink comes up, restart
+# tailscaled if it cannot reach the coordination server. Started at boot
+# before the uplink, it can stay stuck on "Unable to connect to the Tailscale
+# coordination server" and the router is not reachable over the tailnet.
+[ "$ACTION" = ifup ] || exit 0
+case "$INTERFACE" in wan|wan6|ethwan|ethwan6) ;; *) exit 0 ;; esac
+[ "$(uci -q get mt6890-tailscale.main.enabled)" = 1 ] || exit 0
+(
+	sleep 20
+	T=/tmp/mt6890-tailscale/tailscale
+	[ -x "$T" ] || exit 0
+	$T status 2>&1 | grep -q "Unable to connect to the Tailscale coordination server" || exit 0
+	logger -t mt6890-tailscale "$INTERFACE up, no connection to the coordination server: restarting tailscaled"
+	/etc/init.d/mt6890-tailscale restart
+) >/dev/null 2>&1 </dev/null &

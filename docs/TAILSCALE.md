@@ -42,3 +42,12 @@ firmware updates, like the login state in `/etc/tailscale/`.
 The `tailscale` zone accepts input, and dropbear/uhttpd listen on all
 addresses, so `ssh root@<router's 100.x address>` and `http://<100.x>/` work
 from any device in the tailnet.
+
+## Stuck after boot
+
+Started before the uplink, tailscaled sometimes stays on "Unable to connect to
+the Tailscale coordination server" and the router is unreachable over the
+tailnet. A hotplug hook (`/etc/hotplug.d/iface/95-mt6890-tailscale`) checks
+20 s after WAN or Ethernet WAN comes up, and cron runs
+`/etc/init.d/mt6890-tailscale watchdog` every 5 min; either restarts
+tailscaled (at most every 10 min).
