@@ -8,10 +8,13 @@
 # Snapshots hold what `sysupgrade -b` saves (minus older snapshots): /etc/config, changed conffiles,
 # /etc/sysupgrade.conf entries (Asterisk keys/configs are added there).
 # They hold secrets (Wi-Fi keys, SIP passwords): the directory is 0700.
-# Keeps the newest $KEEP (default 15). POSIX sh (busybox ash).
+# Keeps the newest $KEEP (default 15), fewer when the flash runs low: older
+# snapshots go while less than $MINFREE KiB (default 4096) is free, but the
+# newest 2 always stay. POSIX sh (busybox ash).
 
 DIR=/root/backups
 KEEP=${KEEP:-15}
+MINFREE=${MINFREE:-4096}
 
 die() { echo "mt6890-backup: $*" >&2; exit 1; }
 
@@ -23,8 +26,17 @@ ensure_keep() {
 	done
 }
 
+free_kb() { df -k "$DIR" 2>/dev/null | awk 'NR == 2 {print $4 + 0}'; }
+
 prune() {
+	local f
 	ls -1t "$DIR"/*.tar.gz 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r f; do rm -f "$f"; done
+	# snapshots can be MBs each (imported vendor files): keep the flash usable
+	while [ "$(free_kb)" -lt "$MINFREE" ]; do
+		f=$(ls -1t "$DIR"/*.tar.gz 2>/dev/null | tail -n +3 | tail -n 1)
+		[ -n "$f" ] || break
+		rm -f "$f"
+	done
 }
 
 save() {
