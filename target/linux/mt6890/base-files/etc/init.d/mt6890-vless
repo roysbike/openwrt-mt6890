@@ -21,6 +21,9 @@ start_service() {
 	umask 077
 	grep -q "mt6890-vless update" /etc/crontabs/root 2>/dev/null ||
 		echo '20 4 * * * /usr/sbin/mt6890-vless update' >> /etc/crontabs/root
+	# after a failed update: try again (every 30 min at most)
+	grep -q "mt6890-vless retry" /etc/crontabs/root 2>/dev/null ||
+		echo '*/10 * * * * /usr/sbin/mt6890-vless retry' >> /etc/crontabs/root
 	# runs whenever a VLESS tunnel has servers, so the page can show which
 	# ones answer; VPN routing decides whether anything is sent through it
 	# first start after a subscription link was entered

@@ -139,3 +139,15 @@ uci commit mt6890-vpnroute
 mt6890-vpnroute update     # download, then apply
 mt6890-vpnroute status     # JSON
 ```
+
+## When a VPN stops answering
+
+Every minute `mt6890-vpnroute health` sends a request through each VPN in use
+(`curl --interface <device>` to two generate_204 URLs). After 2 failures in a
+row the VPN counts as down: its policy route is withdrawn and its traffic goes
+direct (or is blocked with the kill switch); the page shows "No server
+answers". The probes go on through the device, and the first one that gets an
+answer puts the traffic back. A VLESS tunnel that stops answering also fetches
+the subscription again (servers may have changed). A failed subscription
+update keeps the old server list and is retried every 30 min
+(`mt6890-vless retry`, cron every 10 min).

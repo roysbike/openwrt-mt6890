@@ -3,6 +3,8 @@
 #   mt6890-vpnroute update    download every enabled service's lists, then apply
 #   mt6890-vpnroute apply     (re)build sets, marks, NAT and policy routes
 #   mt6890-vpnroute resolve   refresh the addresses of listed domain names
+#   mt6890-vpnroute health    probe the VPNs in use (cron, every minute);
+#                             re-apply when one stops or starts working
 #   mt6890-vpnroute stop      remove everything
 #   mt6890-vpnroute status    JSON for LuCI
 #
@@ -12,6 +14,10 @@
 # before broad ones (a whole country), so Telegram stays on its VPN even when
 # a country list contains its networks. VPN down: the table is empty and the
 # traffic goes direct, or 'unreachable' with the kill switch. IPv4 only.
+# "Down" also means: the device is there but nothing gets through it (a VLESS
+# TUN stays up while no server answers). 'health' probes each VPN in use
+# through its device every minute; after $FAILS failed probes in a row it
+# counts as down until a probe gets through again.
 #
 # A service with tunnel 'direct' is never sent to a VPN (e.g. all Russian
 # networks). A tunnel with option default '1' (the first such one) also takes
@@ -26,6 +32,9 @@ MASK=0xf0000
 # set by sing-box (mt6890-vless) on its own connections to the VPN servers
 SELF_MARK=0x100000
 MAXDOM=400
+HEALTH=/tmp/vpnroute.health
+FAILS=2
+PROBES="https://www.gstatic.com/generate_204 https://cp.cloudflare.com/generate_204"
 
 valid_net() { echo "$1" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?$'; }
 valid_id() { echo "$1" | grep -qE '^[a-z0-9_]{1,12}$'; }
@@ -87,6 +96,10 @@ tun_dev() { # <tunnel> -> device option
 	if [ "$ty" = vless ]; then echo "sb_$1"; else config_get d "$1" device; echo "$d"; fi
 }
 dev_up() { [ -n "$1" ] && ip link show "$1" 2>/dev/null | grep -q "<[^>]*UP"; }
+# the device is up and the last probes did not fail
+tun_ok() { # <tunnel> <device>
+	dev_up "$2" && [ "$(cat "$HEALTH/$1.fail" 2>/dev/null || echo 0)" -lt $FAILS ]
+}
 
 stop() {
 	local n t s
@@ -188,7 +201,7 @@ apply() {
 		name="$(tun_dev "$t")"; config_get_bool ks "$t" killswitch 0
 		dev="$(dev_of "$name")"
 		ip rule add fwmark $mark/$MASK table $((200+n)) prio $((1500+n))
-		if dev_up "$dev"; then
+		if tun_ok "$t" "$dev"; then
 			ip route replace default dev "$dev" table $((200+n))
 			iptables -w -t nat -A $CH -o "$dev" -j MASQUERADE
 			iptables -w -A $CH -i br-lan -o "$dev" -j ACCEPT
@@ -196,15 +209,65 @@ apply() {
 			logger -t vpnroute "$t: via $dev"
 		elif [ "$ks" = 1 ]; then
 			ip route replace unreachable default table $((200+n))
-			logger -t vpnroute "$t: VPN $name down, its services are blocked (kill switch)"
+			logger -t vpnroute "$t: VPN $name $(dev_up "$dev" && echo "not answering" || echo down), its services are blocked (kill switch)"
 		else
-			logger -t vpnroute "$t: VPN $name down, its services go direct"
+			logger -t vpnroute "$t: VPN $name $(dev_up "$dev" && echo "not answering" || echo down), its services go direct"
 		fi
 	done
 	# in the background, without the apply lock (fd 9): name lookups can take
 	# minutes (no internet: each one waits for its timeout). 'exec 9>&-':
 	# a redirection on the call would only hide fd 9 (ash keeps a copy)
 	[ -s /tmp/vpnroute.domtunnels ] && ( exec 9>&- >/dev/null 2>&1 </dev/null; resolve ) &
+	return 0
+}
+
+# --- health: is anything getting through each VPN in use? -------------------
+used_tunnel() { # <tunnel>: a service sends to it, or it takes all other traffic
+	local t="$1" d
+	config_get_bool d "$t" default 0
+	[ "$d" = 1 ] && return 0
+	USED=""; config_foreach used_by service "$t"
+	[ -n "$USED" ]
+}
+used_by() { local en t; config_get_bool en "$1" enabled 0; config_get t "$1" tunnel; [ "$en" = 1 ] && [ "$t" = "$2" ] && USED=1; }
+
+probe() { # <device>: 0 when a request through it gets an answer
+	local u code
+	for u in $PROBES; do
+		# bound to the device: goes through it even when the policy route
+		# is withdrawn (the kernel takes the destination as on-link)
+		code=$(curl -s -o /dev/null -m 8 --interface "$1" -w '%{http_code}' "$u" 2>/dev/null)
+		[ "$code" = 204 ] && return 0
+	done
+	return 1
+}
+
+health() {
+	local en t dev f before after changed=""
+	mkdir /tmp/vpnroute.probing 2>/dev/null || return 0
+	config_load mt6890-vpnroute
+	config_get_bool en main enabled 0
+	[ "$en" = 1 ] || { rmdir /tmp/vpnroute.probing; return 0; }
+	mkdir -p $HEALTH
+	load_tunnels
+	for t in $TUNNELS; do
+		used_tunnel "$t" || continue
+		dev="$(dev_of "$(tun_dev "$t")")"
+		dev_up "$dev" || continue        # down anyway: apply sends it direct
+		f=$HEALTH/$t.fail
+		before=$(cat $f 2>/dev/null || echo 0)
+		if probe "$dev"; then after=0; else after=$((before + 1)); fi
+		echo $after > $f
+		if [ $before -ge $FAILS ] && [ $after -eq 0 ]; then
+			logger -t vpnroute "$t: answering again, back through the VPN"; changed=1
+		elif [ $before -lt $FAILS ] && [ $after -ge $FAILS ]; then
+			logger -t vpnroute "$t: no answer through $dev ($after probes), sending its traffic direct"; changed=1
+			# a VLESS tunnel: the servers may have changed, fetch the list again
+			[ "$(uci -q get mt6890-vpnroute.$t.type)" = vless ] && ( exec 9>&- >/dev/null 2>&1 </dev/null; /usr/sbin/mt6890-vless retry now ) &
+		fi
+	done
+	rmdir /tmp/vpnroute.probing
+	[ -n "$changed" ] && locked apply
 	return 0
 }
 
@@ -240,6 +303,7 @@ st_tunnel() {
 	json_add_string name "$name"
 	json_add_string device "$dev"
 	json_add_boolean up "$up"
+	json_add_boolean healthy "$([ "$(cat "$HEALTH/$t.fail" 2>/dev/null || echo 0)" -lt $FAILS ] && echo 1 || echo 0)"
 	json_add_int packets "$pk"
 	json_add_int networks "$(( $(ipset list vr_n_$t 2>/dev/null | grep -c '/') + $(ipset list vr_b_$t 2>/dev/null | grep -c '/') ))"
 	json_add_int addresses "$(ipset list vr_d_$t 2>/dev/null | grep -cE '^[0-9]')"
@@ -285,7 +349,8 @@ update)
 	rmdir /tmp/vpnroute.updating; locked apply ;;
 apply) locked apply ;;
 resolve) resolve ;;
+health) health ;;
 stop) locked stop ;;
 status) status ;;
-*) echo "usage: $0 update|apply|resolve|stop|status" >&2; exit 1 ;;
+*) echo "usage: $0 update|apply|resolve|health|stop|status" >&2; exit 1 ;;
 esac

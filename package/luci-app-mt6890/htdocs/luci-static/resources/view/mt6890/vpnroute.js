@@ -124,6 +124,8 @@ return view.extend({
 	tunnelState: function(t, st) {
 		var on = uci.get(CONF, 'main', 'enabled') == '1';
 		var used = t['default'] == '1' || uci.sections(CONF, 'service').some(function(s) { return s.enabled == '1' && s.tunnel == t['.name']; });
+		if (st.up && st.healthy === false && on && used)
+			return t.killswitch == '1' ? [ _('No server answers: its services blocked'), 'vr-bad' ] : [ _('No server answers: its traffic goes direct'), 'vr-warn' ];
 		if (st.up) return on && used ? [ _('Connected, in use'), 'vr-ok' ] : [ _('Connected, unused'), 'vr-off' ];
 		if (st.ovpn_running) return [ _('Connecting…'), 'vr-warn' ];
 		if (!on || !used) return [ _('Not used'), 'vr-off' ];
