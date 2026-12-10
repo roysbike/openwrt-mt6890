@@ -61,6 +61,27 @@ Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
 - WireGuard or any other tunnel works too: set the VPN's device to `wg0`, `tun0`,
   etc.
 
+## Everything through a VPN, except chosen groups
+
+Two options turn the routing around:
+
+- **All other traffic** (in a VPN's *Settings*): every LAN destination that no
+  enabled service matches goes through that VPN. LAN, carrier-grade NAT,
+  link-local and multicast addresses never do. The router's own traffic
+  (Asterisk, Telegram bot, updates) is not affected: only the services catch it.
+- **direct (no VPN)** as a service's VPN: its networks and names always go
+  straight out through the SIM / Ethernet WAN, even with a default VPN.
+
+Order: specific services (Telegram, a domain list) -> direct services ->
+broad services (a whole country) -> the default VPN. So "All Russian IP
+addresses" set to *direct* plus an EU VLESS tunnel with *All other traffic*
+sends Russian sites direct and everything else to Europe, while Gosuslugi and
+banks (closed to foreign addresses) can still use a Russian VPN.
+
+A VLESS tunnel's device is up while sing-box runs, even when no server
+answers: with *All other traffic* on, the LAN then has no internet until a
+server answers again (the other servers of the tunnel take over first).
+
 ## Own groups
 
 **Add my group…** creates a group of your own (as many as needed).

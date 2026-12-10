@@ -123,7 +123,7 @@ return view.extend({
 
 	tunnelState: function(t, st) {
 		var on = uci.get(CONF, 'main', 'enabled') == '1';
-		var used = uci.sections(CONF, 'service').some(function(s) { return s.enabled == '1' && s.tunnel == t['.name']; });
+		var used = t['default'] == '1' || uci.sections(CONF, 'service').some(function(s) { return s.enabled == '1' && s.tunnel == t['.name']; });
 		if (st.up) return on && used ? [ _('Connected, in use'), 'vr-ok' ] : [ _('Connected, unused'), 'vr-off' ];
 		if (st.ovpn_running) return [ _('Connecting…'), 'vr-warn' ];
 		if (!on || !used) return [ _('Not used'), 'vr-off' ];
@@ -137,6 +137,7 @@ return view.extend({
 		var name = E('input', { 'class': 'cbi-input-text', 'value': t.name || id, 'data-tunnel': id, 'data-field': 'name' });
 		var dev = E('input', { 'class': 'cbi-input-text', 'style': 'width:7em', 'value': t.device || '', 'data-tunnel': id, 'data-field': 'device' });
 		var ks = E('input', { 'type': 'checkbox', 'checked': t.killswitch == '1' ? '' : null, 'data-tunnel': id, 'data-field': 'killswitch' });
+		var def = E('input', { 'type': 'checkbox', 'checked': t['default'] == '1' ? '' : null, 'data-tunnel': id, 'data-field': 'default' });
 		var conf = E('textarea', { 'class': 'vr-ta', 'placeholder': 'client\nremote vpn.example.com 1194\n<ca>\n…\n</ca>' });
 		var user = E('input', { 'class': 'cbi-input-text', 'placeholder': _('login, if given') });
 		var pass = E('input', { 'class': 'cbi-input-password', 'type': 'password', 'placeholder': _('password') });
@@ -183,6 +184,7 @@ return view.extend({
 			]),
 			E('details', [ E('summary', [ _('Settings') ]),
 				isV ? '' : E('div', { 'class': 'vr-row' }, [ E('span', { 'class': 'vr-name' }, [ _('Device'), E('small', [ _('tunNN for the OpenVPN config here; wg0, tun0… for a VPN set up under Advanced.') ]) ]), dev ]),
+				E('label', { 'class': 'vr-row' }, [ def, E('span', { 'class': 'vr-name' }, [ _('All other traffic'), E('small', [ _('Also send every site that no service below matches through this VPN (devices on the LAN only; services set to "direct" stay direct).') ]) ]) ]),
 				E('label', { 'class': 'vr-row' }, [ ks, E('span', { 'class': 'vr-name' }, [ _('Kill switch'), E('small', [ _('Block its services while this VPN is down, instead of sending them direct.') ]) ]) ]),
 				E('button', { 'class': 'btn cbi-button-negative', 'style': 'margin-top:6px', 'click': function() {
 					if (!confirm(_('Delete the VPN "%s"? Its services are switched off.').format(t.name || id))) return;
@@ -200,8 +202,9 @@ return view.extend({
 		var id = s['.name'], l = svcSt[id];
 		var cb = E('input', { 'type': 'checkbox', 'checked': s.enabled == '1' ? '' : null, 'data-service': id, 'data-field': 'enabled' });
 		var sel = E('select', { 'class': 'cbi-input-select', 'data-service': id, 'data-field': 'tunnel' },
-			(s.tunnel && tunnels.some(function(t) { return t['.name'] == s.tunnel; }) ? [] : [ E('option', { 'value': '' }, [ _('choose a VPN') ]) ]).concat(
-			tunnels.map(function(t) { return E('option', { 'value': t['.name'], 'selected': t['.name'] == s.tunnel ? '' : null }, [ _('via %s').format(t.name || t['.name']) ]); })));
+			(s.tunnel && (s.tunnel == 'direct' || tunnels.some(function(t) { return t['.name'] == s.tunnel; })) ? [] : [ E('option', { 'value': '' }, [ _('choose a VPN') ]) ]).concat(
+			tunnels.map(function(t) { return E('option', { 'value': t['.name'], 'selected': t['.name'] == s.tunnel ? '' : null }, [ _('via %s').format(t.name || t['.name']) ]); }),
+			[ E('option', { 'value': 'direct', 'selected': s.tunnel == 'direct' ? '' : null }, [ _('direct (no VPN)') ]) ]));
 		var src = [];
 		var repos = L.toArray(s.url).concat(L.toArray(s.domain_url)).map(function(u) {
 			var m = u.match(/githubusercontent\.com\/([^/]+\/[^/]+)/); return m ? m[1] : u.replace(/^https?:\/\//, '').split('/')[0];

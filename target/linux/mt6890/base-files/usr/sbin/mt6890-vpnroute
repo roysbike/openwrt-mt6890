@@ -12,6 +12,11 @@
 # before broad ones (a whole country), so Telegram stays on its VPN even when
 # a country list contains its networks. VPN down: the table is empty and the
 # traffic goes direct, or 'unreachable' with the kill switch. IPv4 only.
+#
+# A service with tunnel 'direct' is never sent to a VPN (e.g. all Russian
+# networks). A tunnel with option default '1' (the first such one) also takes
+# the rest of the LAN traffic: what no group matched and is not local. The
+# router's own traffic is never caught by that default, only by the groups.
 . /lib/functions.sh
 . /usr/share/libubox/jshn.sh
 
@@ -107,7 +112,7 @@ stop() {
 fill_service() {
 	local s="$1" en t broad set
 	config_get_bool en "$s" enabled 0; [ "$en" = 1 ] || return 0
-	config_get t "$s" tunnel; [ -n "$(tunnel_num "$t")" ] || return 0
+	config_get t "$s" tunnel; [ "$t" = direct ] || [ -n "$(tunnel_num "$t")" ] || return 0
 	config_get_bool broad "$s" broad 0
 	set=vr_n_$t; [ "$broad" = 1 ] && set=vr_b_$t
 	[ -s "$DIR/$s.lst" ] && sed "s|^|add $set |" "$DIR/$s.lst" >> /tmp/vpnroute.restore
@@ -119,17 +124,22 @@ fill_service() {
 }
 
 apply() {
-	local en t n mark dev name ks kind
+	local en t n mark dev name ks kind def=""
 	config_load mt6890-vpnroute
 	config_get_bool en main enabled 0
 	stop
 	[ "$en" = 1 ] || return 0
 	load_tunnels
 	: > /tmp/vpnroute.restore; : > /tmp/vpnroute.domtunnels; : > /tmp/vpnroute.names.tmp
-	for t in $TUNNELS; do
+	for t in $TUNNELS direct; do
 		echo "create vr_n_$t hash:net family inet hashsize 1024 maxelem 262144 -exist" >> /tmp/vpnroute.restore
 		echo "create vr_b_$t hash:net family inet hashsize 4096 maxelem 262144 -exist" >> /tmp/vpnroute.restore
 		echo "create vr_d_$t hash:ip family inet timeout 7200 maxelem 65536 -exist" >> /tmp/vpnroute.restore
+	done
+	# never sent to the default VPN: LAN, carrier, link-local, multicast
+	echo "create vr_local hash:net family inet -exist" >> /tmp/vpnroute.restore
+	for n in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/3; do
+		echo "add vr_local $n" >> /tmp/vpnroute.restore
 	done
 	config_foreach fill_service service
 	ipset restore -exist < /tmp/vpnroute.restore
@@ -145,14 +155,29 @@ apply() {
 	# $SELF_MARK, OpenVPN talks to its server outside the lists anyway
 	iptables -w -t mangle -A ${CH}_out -m mark --mark $SELF_MARK/$SELF_MARK -j RETURN
 	iptables -w -t mangle -A ${CH}_out -o lo -j RETURN
-	# specific groups first, then broad ones; the first match wins
-	for kind in n d b; do
+	# specific groups first, then the direct ones, then broad ones, then the
+	# default VPN; the first match wins
+	for kind in n d direct b; do
+		if [ $kind = direct ]; then
+			for kind in n d b; do
+				iptables -w -t mangle -A $CH -i br-lan -m mark --mark 0/$MASK -m set --match-set vr_${kind}_direct dst -j RETURN
+				iptables -w -t mangle -A ${CH}_out -m mark --mark 0/$MASK -m set --match-set vr_${kind}_direct dst -j RETURN
+			done
+			continue
+		fi
 		for t in $TUNNELS; do
 			n=$(tunnel_num "$t"); mark=$(printf '0x%x' $((n << 16)))
 			iptables -w -t mangle -A $CH -i br-lan -m mark --mark 0/$MASK -m set --match-set vr_${kind}_$t dst -j MARK --set-xmark $mark/$MASK
 			iptables -w -t mangle -A ${CH}_out -m mark --mark 0/$MASK -m set --match-set vr_${kind}_$t dst -j MARK --set-xmark $mark/$MASK
 		done
 	done
+	for t in $TUNNELS; do config_get_bool en "$t" default 0; [ "$en" = 1 ] && { def=$t; break; }; done
+	if [ -n "$def" ]; then
+		n=$(tunnel_num "$def"); mark=$(printf '0x%x' $((n << 16)))
+		iptables -w -t mangle -A $CH -i br-lan -m set --match-set vr_local dst -j RETURN
+		iptables -w -t mangle -A $CH -i br-lan -m mark --mark 0/$MASK -j MARK --set-xmark $mark/$MASK
+		logger -t vpnroute "$def: takes all other traffic"
+	fi
 	iptables -w -t mangle -I PREROUTING 1 -j $CH
 	iptables -w -t mangle -I OUTPUT 1 -j ${CH}_out
 	iptables -w -t nat -I POSTROUTING 1 -j $CH
@@ -176,7 +201,9 @@ apply() {
 			logger -t vpnroute "$t: VPN $name down, its services go direct"
 		fi
 	done
-	[ -s /tmp/vpnroute.domtunnels ] && ( resolve >/dev/null 2>&1 </dev/null & )
+	# in the background, without the apply lock (fd 9): name lookups can take
+	# minutes (no internet: each one waits for its timeout)
+	[ -s /tmp/vpnroute.domtunnels ] && ( resolve >/dev/null 2>&1 </dev/null 9>&- & )
 	return 0
 }
 
