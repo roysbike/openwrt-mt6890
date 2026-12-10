@@ -162,7 +162,7 @@ enable() {
 	return 0
 }
 for s in sipgw sipgw-fxs asterisk netifyd mt6890-datacap mt6890-dpi mt6890-ethwan mt6890-qos \
-	mt6890-telegram mt6890-trafficdb mt6890-vpnroute mt6890-vless; do enable "$s"; done
+	mt6890-telegram mt6890-trafficdb mt6890-vpnroute mt6890-vless mt6890-tailscale; do enable "$s"; done
 # services of removed packages
 for s in collectd luci_statistics miniupnpd nlbwmon vnstat swanctl; do rm -f "$R"/etc/rc.d/[SK][0-9][0-9]"$s"; done
 

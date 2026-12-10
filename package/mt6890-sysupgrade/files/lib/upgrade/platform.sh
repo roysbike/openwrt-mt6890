@@ -231,7 +231,10 @@ mt6890_attach_and_config() { # <mtdnum> [attach-only]
 	rv="$(mt6890_ubi_vol "$d" rootfs_data)" || { mt6890_log "verify: volume 'rootfs_data' missing on mtd$1"; rc=1; }
 	if [ "$rc" = 0 ] && [ -n "${UPGRADE_BACKUP:-}" ] && [ -f "$UPGRADE_BACKUP" ]; then
 		mkdir -p "$MT6890_MNT"
-		if mount -t ubifs "$MT6890_DEVDIR/$rv" "$MT6890_MNT"; then
+		# by volume name (ubiD_N): in the stage2 ramfs /dev has no node for a
+		# volume attached there, and "/dev/ubiD_N" then fails with EINVAL
+		if mount -t ubifs "$rv" "$MT6890_MNT" 2>/dev/null ||
+			mount -t ubifs "$MT6890_DEVDIR/$rv" "$MT6890_MNT"; then
 			cp -f "$UPGRADE_BACKUP" "$MT6890_MNT/$BACKUP_FILE" && sync && \
 				[ -s "$MT6890_MNT/$BACKUP_FILE" ] && echo "config=saved" >> "$MT6890_INTENT" || \
 				mt6890_log "config: copy to new rootfs_data failed (upgrade continues, config lost)"
