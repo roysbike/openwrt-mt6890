@@ -202,8 +202,9 @@ apply() {
 		fi
 	done
 	# in the background, without the apply lock (fd 9): name lookups can take
-	# minutes (no internet: each one waits for its timeout)
-	[ -s /tmp/vpnroute.domtunnels ] && ( resolve >/dev/null 2>&1 </dev/null 9>&- & )
+	# minutes (no internet: each one waits for its timeout). 'exec 9>&-':
+	# a redirection on the call would only hide fd 9 (ash keeps a copy)
+	[ -s /tmp/vpnroute.domtunnels ] && ( exec 9>&- >/dev/null 2>&1 </dev/null; resolve ) &
 	return 0
 }
 
