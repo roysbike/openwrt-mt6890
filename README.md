@@ -27,6 +27,8 @@ firmware stay; everything you see and use is new. This fork builds on the
 [Mr-JoE1 port](https://github.com/Mr-JoE1/openwrt-mt6890), which did the hard part: 5G data, Wi‑Fi and A/B updates
 on the vendor kernel.
 
+> **Revision A3 only.** Revision B1 has eMMC flash, kernel 5.4 and a signed root file system; this image does not boot on it. See [docs/DWR-2000M-B1.md](docs/DWR-2000M-B1.md) (incl. how to turn on SSH on a stock B1).
+
 ### Features
 
 | | |
@@ -57,6 +59,8 @@ on the vendor kernel.
 D-Link DWR-2000M A3 (MediaTek MT6890, 5G SA/NSA) на OpenWrt 24.10.8. Ядро и прошивка модема стоковые, всё, чем вы
 пользуетесь, новое. Форк основан на [порте Mr-JoE1](https://github.com/Mr-JoE1/openwrt-mt6890), где решена самая
 сложная часть: 5G, Wi‑Fi и обновления A/B на вендорском ядре.
+
+> **Только ревизия A3.** У ревизии B1 память eMMC, ядро 5.4 и подписанная корневая ФС, этот образ на ней не загрузится. См. [docs/DWR-2000M-B1.md](docs/DWR-2000M-B1.md) (там же как включить SSH на стоковой B1).
 
 ### Возможности
 
