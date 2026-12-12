@@ -1,13 +1,246 @@
 {
-  "admin/status/cellular": {
-    "title": "Cellular",
-    "order": 25,
+  "admin/home": {
+    "title": "Home",
+    "order": 1,
+    "action": {
+      "type": "view",
+      "path": "mt6890/home"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-home"
+      ]
+    }
+  },
+  "admin/mobile": {
+    "title": "5G & VoIP",
+    "order": 7,
+    "action": {
+      "type": "firstchild"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890"
+      ]
+    }
+  },
+  "admin/mobile/cellular": {
+    "title": "Mobile network",
+    "order": 10,
     "action": {
       "type": "view",
       "path": "mt6890/status"
     },
     "depends": {
-      "acl": [ "luci-app-mt6890" ]
+      "acl": [
+        "luci-app-mt6890"
+      ]
+    }
+  },
+  "admin/mobile/sms": {
+    "title": "SMS",
+    "order": 20,
+    "action": {
+      "type": "view",
+      "path": "mt6890/sms"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-sms"
+      ]
+    }
+  },
+  "admin/network/ethwan": {
+    "title": "Ethernet WAN",
+    "order": 25,
+    "action": {
+      "type": "view",
+      "path": "mt6890/ethwan"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-ethwan"
+      ],
+      "uci": {
+        "ethwan": true
+      }
+    }
+  },
+  "admin/network/qos": {
+    "title": "Traffic priority",
+    "order": 26,
+    "action": {
+      "type": "view",
+      "path": "mt6890/qos"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-qos"
+      ],
+      "uci": {
+        "mt6890-qos": true
+      }
+    }
+  },
+  "admin/statistics": {
+    "title": "Statistics",
+    "order": 80,
+    "action": {
+      "type": "firstchild"
+    }
+  },
+  "admin/statistics/insights": {
+    "title": "Traffic insights",
+    "order": 10,
+    "action": {
+      "type": "view",
+      "path": "mt6890/insights"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-traffic"
+      ]
+    }
+  },
+  "admin/network/home": {
+    "title": "Home network",
+    "order": 5,
+    "action": {
+      "type": "view",
+      "path": "mt6890/lan"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-lan"
+      ]
+    }
+  },
+  "admin/network/internet": {
+    "title": "Internet",
+    "order": 3,
+    "action": {
+      "type": "view",
+      "path": "mt6890/internet"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-internet"
+      ]
+    }
+  },
+  "admin/network/wifi": {
+    "title": "Wi-Fi",
+    "order": 6,
+    "action": {
+      "type": "view",
+      "path": "mt6890/wifi"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-wifi"
+      ]
+    }
+  },
+  "admin/network/portfw": {
+    "title": "Port forwarding",
+    "order": 7,
+    "action": {
+      "type": "view",
+      "path": "mt6890/portfw"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-portfw"
+      ]
+    }
+  },
+  "admin/notifications": {
+    "title": "Notifications",
+    "order": 75,
+    "action": {
+      "type": "firstchild"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-telegram"
+      ]
+    }
+  },
+  "admin/notifications/telegram": {
+    "title": "Telegram",
+    "order": 10,
+    "action": {
+      "type": "view",
+      "path": "mt6890/telegram"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-telegram"
+      ]
+    }
+  },
+  "admin/network/adblock": {
+    "title": "Ad blocking",
+    "order": 8,
+    "action": {
+      "type": "view",
+      "path": "mt6890/adblock"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-adblock"
+      ],
+      "uci": {
+        "adblock": true
+      }
+    }
+  },
+  "admin/system/recovery": {
+    "title": "Auto-recovery",
+    "order": 16,
+    "action": {
+      "type": "view",
+      "path": "mt6890/recovery"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-recovery"
+      ],
+      "uci": {
+        "watchcat": true
+      }
+    }
+  },
+  "admin/network/vpnroute": {
+    "title": "VPN routing",
+    "order": 9,
+    "action": {
+      "type": "view",
+      "path": "mt6890/vpnroute"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-vpnroute"
+      ],
+      "uci": {
+        "mt6890-vpnroute": true
+      }
+    }
+  },
+  "admin/network/tailscale": {
+    "title": "Tailscale",
+    "order": 10,
+    "action": {
+      "type": "view",
+      "path": "mt6890/tailscale"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-mt6890-tailscale"
+      ],
+      "uci": {
+        "mt6890-tailscale": true
+      }
     }
   }
 }

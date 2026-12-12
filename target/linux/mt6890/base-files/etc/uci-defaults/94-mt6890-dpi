@@ -1,0 +1,13 @@
+#!/bin/sh
+# Traffic insights: Netify Agent (netifyd) on the LAN bridge, local socket
+# only - the cloud sink stays off, nothing leaves the router.
+[ -x /etc/init.d/netifyd ] || exit 0
+c=/etc/netifyd.conf
+if [ -f "$c" ]; then
+	sed -i 's/^enable_sink *=.*/enable_sink = no/' "$c"
+	grep -q '^listen_path\[0\]' "$c" ||
+		printf '\n[socket]\nlisten_path[0] = /var/run/netifyd/netifyd.sock\n' >> "$c"
+fi
+/etc/init.d/netifyd enable
+/etc/init.d/mt6890-dpi enable
+exit 0

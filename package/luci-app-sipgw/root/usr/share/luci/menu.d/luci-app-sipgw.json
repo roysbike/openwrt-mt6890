@@ -1,0 +1,74 @@
+{
+  "admin/mobile/telephony": {
+    "title": "VoIP",
+    "order": 30,
+    "action": {
+      "type": "alias",
+      "path": "admin/mobile/telephony/overview"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-sipgw"
+      ],
+      "uci": {
+        "sipgw": true
+      }
+    }
+  },
+  "admin/mobile/telephony/overview": {
+    "title": "Overview",
+    "order": 10,
+    "action": {
+      "type": "view",
+      "path": "sipgw/overview"
+    }
+  },
+  "admin/mobile/telephony/stats": {
+    "title": "Statistics",
+    "order": 15,
+    "action": {
+      "type": "view",
+      "path": "sipgw/stats"
+    }
+  },
+  "admin/mobile/telephony/providers": {
+    "title": "Trunks",
+    "order": 20,
+    "action": {
+      "type": "view",
+      "path": "sipgw/providers"
+    }
+  },
+  "admin/mobile/telephony/phones": {
+    "title": "Phones",
+    "order": 30,
+    "action": {
+      "type": "view",
+      "path": "sipgw/phones"
+    }
+  },
+  "admin/mobile/telephony/calls": {
+    "title": "Call routing",
+    "order": 40,
+    "action": {
+      "type": "view",
+      "path": "sipgw/calls"
+    }
+  },
+  "admin/mobile/telephony/settings": {
+    "title": "Settings",
+    "order": 50,
+    "action": {
+      "type": "view",
+      "path": "sipgw/settings"
+    }
+  },
+  "admin/mobile/telephony/voicemail": {
+    "title": "Voicemail",
+    "order": 45,
+    "action": {
+      "type": "view",
+      "path": "sipgw/voicemail"
+    }
+  }
+}

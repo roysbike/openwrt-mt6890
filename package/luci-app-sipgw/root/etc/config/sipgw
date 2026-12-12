@@ -1,0 +1,114 @@
+
+config general 'general'
+	option enabled '1'
+	option udp_port '5060'
+	option tls_port '5061'
+	# verify provider TLS certificates against /etc/ssl/certs (ca-bundle)
+	option tls_verify '1'
+	# allow *.domain certs (Zadarma); chain and name are still checked
+	option tls_wildcard '1'
+	# 11-digit numbers starting with 8 are Russian national format: 8XXX -> 7XXX
+	option ru_8_prefix '1'
+	option echo_ext '*43'
+
+config phone
+	option ext '300'
+	option name 'Phone 300'
+	option srtp 'none'
+	option secret ''
+
+config phone
+	option ext '301'
+	option name 'Phone 301'
+	option srtp 'none'
+	option secret ''
+
+# Analog phone on the FXS (RJ11) port, served by the sipgw-fxs bridge.
+config fxs 'fxs'
+	option enabled '0'
+	option ext '310'
+	option name 'Analog phone'
+	option secret ''
+	# dial/busy/ringback tones and ring cadence
+	option region 'ae'
+	# caller ID: off | fsk_etsi | fsk_bellcore | dtmf
+	option cid 'fsk_etsi'
+	# seconds after the last digit before dialling (# dials at once)
+	option digit_timeout '4'
+	option gain_rx '0'
+	option gain_tx '0'
+	option flash_min '100'
+	option flash_max '600'
+	# number dialled as soon as the handset is lifted (empty = dial tone)
+	option hotline ''
+
+# Calls on the SIM (VoLTE): incoming calls ring these extensions (needs the
+# stock voice files, see sipgw-fxs); the first phone to answer takes the call.
+config sim 'sim'
+	option enabled '0'
+	option ring '300 301 310'
+	option secret ''
+
+# Voicemail: unanswered inbound calls (ring_seconds) go to one shared box;
+# phones dial "access" to listen. Messages are kept on flash in
+# /srv/sipgw-voicemail (max_messages x max_seconds, GSM ~1.6 kB/s).
+config voicemail 'voicemail'
+	option enabled '0'
+	option ring_seconds '25'
+	# one or more numbers, separated by spaces (500: no '*' needed)
+	option access '*97 500'
+	option max_messages '20'
+	option max_seconds '120'
+	# option pin '1234'   # empty: phones on this network open the box without a PIN
+
+config trunk 'novofon'
+	option enabled '0'
+	option type 'novofon'
+	option label 'Novofon'
+	option host 'sip.novofon.ru'
+	option port '5061'
+	option transport 'tls'
+	option username ''
+	option secret ''
+	option from_domain 'sip.novofon.ru'
+	option srtp 'required'
+	list codec 'alaw'
+	list codec 'ulaw'
+
+config trunk 'zadarma'
+	option enabled '0'
+	option type 'zadarma'
+	option label 'Zadarma'
+	option host 'pbx.zadarma.com'
+	option port '5061'
+	option transport 'tls'
+	option username ''
+	option secret ''
+	option srtp 'required'
+	list codec 'alaw'
+	list codec 'ulaw'
+
+config route
+	option name 'Zadarma PBX 1XX'
+	option prefix '1'
+	option length '3'
+	option trunk 'zadarma'
+
+config route
+	option name 'Novofon PBX 2XX -> 1XX'
+	option prefix '2'
+	option length '3'
+	# 2XX is sent to Novofon as 1XX (both PBXs number extensions 1XX)
+	option strip '1'
+	option prepend '1'
+	option trunk 'novofon'
+
+config route
+	option name 'Russia +7'
+	option prefix '7'
+	option trunk 'novofon'
+
+config route
+	option name 'Everything else'
+	option prefix ''
+	option trunk 'zadarma'

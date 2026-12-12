@@ -142,7 +142,7 @@ t "B stock flash exit 0" test $RC -eq 0
 t "B web login called" has "$CURLL" 'luci/'
 t "B ssh_get read" has "$CURLL" 'ssh_get'
 t "B ssh_switch?ssh_switch=on called (ssh_get off)" has "$CURLL" 'ssh_switch?ssh_switch=on'
-t "B flash command with release URL + sha" has "$SSHL" "flash https://github.com/Mr-JoE1/openwrt-mt6890/releases/download/v1.2.3/img-v1.2.3.bin $SHA"
+t "B flash command with release URL + sha" has "$SSHL" "flash https://github.com/roysbike/openwrt-mt6890/releases/download/v1.2.3/img-v1.2.3.bin $SHA"
 t "B flash script copied via ssh cat" has "$SSHL" 'cat > /tmp/dwr2000m-flash.sh'
 t "B reboot issued" has "$SSHL" 'admin@192.168.1.1 reboot'
 t "B bootctl confirm as root" has "$SSHL" 'root@192.168.1.1 mt6890-bootctl confirm'

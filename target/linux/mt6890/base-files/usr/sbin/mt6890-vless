@@ -1,0 +1,65 @@
+#!/bin/sh
+# VLESS tunnels for VPN routing (fork addition)
+#   mt6890-vless update   fetch the subscription (mt6890-vpnroute.main.vless_sub),
+#                         refresh the server list, restart sing-box if needed
+#   mt6890-vless retry [now]  after a failed update (or with no server list)
+#                         try again, at most every 30 min (cron every 10 min);
+#                         'now': at most every 5 min (a tunnel stopped answering)
+#   mt6890-vless status   JSON for the VPN routing page
+#   mt6890-vless fw       firewall rule for the TUN devices (also from the fw3 include)
+G=/usr/libexec/mt6890-vless/gen.uc
+RUN=/tmp/mt6890-vless
+TRY=$RUN/last_try      # time of the last attempt; $RUN/update_failed after a failure
+# the server list and config hold the account UUIDs
+umask 077
+
+fetch() { # <url> <user-agent> <out>
+	curl -fsSL -m 40 --retry 2 -A "$2" -o "$3" "$1" 2>/dev/null
+}
+
+update() {
+	local url old
+	url="$(uci -q get mt6890-vpnroute.main.vless_sub)"
+	case "$url" in http://*|https://*) ;; *) echo "no subscription link"; return 1 ;; esac
+	mkdir -p $RUN
+	date +%s > $TRY
+	# Remnawave answers a sing-box client with a sing-box config,
+	# anything else with a list of links
+	if ! { fetch "$url" "sing-box/1.14.8" $RUN/sub.txt && ucode $G parse $RUN/sub.txt; } &&
+	   ! { fetch "$url" "v2rayN/7.10" $RUN/sub.txt && ucode $G parse $RUN/sub.txt; }; then
+		rm -f $RUN/sub.txt
+		touch $RUN/update_failed
+		logger -t mt6890-vless "subscription update failed, keeping the old server list; retrying every 30 min"
+		return 1
+	fi
+	rm -f $RUN/update_failed
+	rm -f $RUN/sub.txt
+	old="$(md5sum $RUN/config.json 2>/dev/null)"
+	ucode $G config >/dev/null 2>&1
+	[ "$old" = "$(md5sum $RUN/config.json 2>/dev/null)" ] || /etc/init.d/mt6890-vless restart
+	logger -t mt6890-vless "subscription updated"
+}
+
+retry() {
+	local last gap=1800 now
+	[ -n "$(uci -q get mt6890-vpnroute.main.vless_sub)" ] || return 0
+	if [ "$1" = now ]; then gap=300
+	else [ -e $RUN/update_failed ] || [ ! -s /etc/mt6890-vless/servers.json ] || return 0; fi
+	last=$(cat $TRY 2>/dev/null || echo 0); now=$(date +%s)
+	[ $((now - last)) -ge $gap ] || return 0
+	update
+}
+
+# sing-box's TUN stack hands each connection to its own listener on the
+# sb_* device: the firewall must let those packets in (input policy DROP)
+fw() {
+	iptables -w -C INPUT -i sb_+ -j ACCEPT 2>/dev/null || iptables -w -I INPUT 1 -i sb_+ -j ACCEPT
+}
+
+case "$1" in
+update) update ;;
+retry) retry "$2" ;;
+fw) fw ;;
+status) ucode $G status ;;
+*) echo "usage: $0 update|retry|status|fw"; exit 1 ;;
+esac

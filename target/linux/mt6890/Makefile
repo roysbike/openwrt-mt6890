@@ -46,10 +46,10 @@ DEFAULT_PACKAGES += \
 	luci-mod-status luci-mod-system luci-app-firewall \
 	luci-app-package-manager luci-proto-ppp luci-theme-bootstrap \
 	luci-proto-mtkmipc luci-app-mt6890 \
-	luci-theme-argon mt6890-luci-footer mt6890-mtkmipc mt6890-mtkwifi \
+	luci-theme-cpe mt6890-luci-footer mt6890-mtkmipc mt6890-mtkwifi \
 	mt6890-sysupgrade vendor-kernel-4.19.205 vendor-modem-stack \
 	vendor-mtwifi-fw vendor-compat-libs \
-	px5g-mbedtls
+	px5g-mbedtls netifyd socat luci-theme-uniwrt
 
 # ---------------------------------------------------------------------------
 # No-op kernel experiment (PORTING-ANALYSIS.md §6.2 step 1).

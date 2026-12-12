@@ -6,7 +6,7 @@
 # not the bare PROVIDES aliases: a v3.1.1 image built with the aliases had
 # libip4tc/libxtables but "iptables: not found" on the device, while stock
 # ships /usr/sbin/iptables (xtables-legacy-multi).
-# Also covers D4 (version stamp + footer), E1-E3 (Argon), E4 (footer
+# Also covers D4 (version stamp + footer), E1-E3 (themes; Argon removed in v3.3), E4 (footer
 # readfile try/catch: an uncaught fs.readfile exception in a footer.ut
 # aborts the render, so every LuCI page would 500), E5 (one owner for
 # themes/argon/footer.ut — opkg check_data_file_clashes at image build)
@@ -71,69 +71,27 @@ check "D4: footer reads /etc/mt6890_release" has "$FOOT" "readfile('/etc/mt6890_
 check "D4: footer matches MT6890_PORT_VERSION= from the stamp" has "$FOOT" 'MT6890_PORT_VERSION=(\S+)'
 check "D4: footer falls back to plain 'port' when the stamp is missing" has "$FOOT" "let portver = 'port';"
 check "D4: footer credit renders the port version" has "$FOOT" "{{ portver }}"
-check "D4: footer credit line kept (DWR-2000M + Maher)" has "$FOOT" "D-Link DWR-2000M A3 (MT6890)"
+check "D4: footer credit line kept (fork name)" has "$FOOT" "D-Link-DWR2000M (Fork)"
 
-# --- E1: luci-theme-argon vendored at upstream 5d6a6e8 (v3.2.0) ---
+# --- E1 (v3.3): the Argon theme is gone (UniWRT / CPE replace it) ---
 ARG="$TOP/package/luci-theme-argon"
-check "E1: package/luci-theme-argon vendored" [ -f "$ARG/Makefile" ]
-check "E1: Makefile includes feeds/luci/luci.mk" \
-	grep -q 'include \$(TOPDIR)/feeds/luci/luci.mk' "$ARG/Makefile"
-check "E1: PKG_VERSION is 3.2.0 (upstream)" grep -qx 'PKG_VERSION:=3.2.0' "$ARG/Makefile"
-check "E1: UPSTREAM records commit 5d6a6e8b86ea9aee0f3cbb9637f9140414153a45" \
-	grep -q '5d6a6e8b86ea9aee0f3cbb9637f9140414153a45' "$ARG/UPSTREAM"
-check "E1: luci.mk exists in this tree" [ -f "$TOP/feeds/luci/luci.mk" ]
-check "E1: templates kept (ucode/themes/argon/header.ut)" \
-	[ -f "$ARG/ucode/template/themes/argon/header.ut" ]
-check "E1: ucode footer template kept (footer.ut)" \
-	[ -f "$ARG/ucode/template/themes/argon/footer.ut" ]
-check "E1: uci-defaults kept (30_luci-theme-argon)" \
-	[ -f "$ARG/root/etc/uci-defaults/30_luci-theme-argon" ]
-check "E1: htdocs kept (luci-static)" [ -d "$ARG/htdocs/luci-static" ]
-check "E1: LICENSE kept" [ -f "$ARG/LICENSE" ]
-check "E1: upstream uci-defaults is POSIX sh" sh -n "$ARG/root/etc/uci-defaults/30_luci-theme-argon"
-check "E1: tree pruned: no .git" [ ! -e "$ARG/.git" ]
-check "E1: tree pruned: no .github" [ ! -e "$ARG/.github" ]
-check "E1: tree pruned: no .gitignore" [ ! -e "$ARG/.gitignore" ]
-check "E1: tree pruned: no Screenshots" [ ! -e "$ARG/Screenshots" ]
-check "E1: tree pruned: no docs" [ ! -e "$ARG/docs" ]
-check "E1: tree pruned: no tests" [ ! -e "$ARG/tests" ]
-check "E1: tree pruned: no tools" [ ! -e "$ARG/tools" ]
+check "E1: package/luci-theme-argon removed" [ ! -e "$ARG" ]
 
-# --- R2 (v3.2.3): the JS loader URL must change on every flash/install ---
-# luci.js copies its own ?v= to every module request; a constant ?v= (Argon js-version
-# only) made browsers keep the previous image's wireless.js. Source file check, not the image.
-ARGHEAD="$ARG/ucode/template/themes/argon/head.ut"
-check "R2: argon head.ut has a luci.js?v= line with js-version and pkgs_update_time" \
-	sh -c 'grep "luci\.js?v=" "$1" | grep "js-version" | grep -q "pkgs_update_time"' _ "$ARGHEAD"
-check "R2: argon PKG_RELEASE is not the previous 20261124" \
-	sh -c '! grep -qx "PKG_RELEASE:=20261124" "$1"' _ "$ARG/Makefile"
-check "E1: tree pruned: no README*" [ -z "$(ls "$ARG"/README* 2>/dev/null)" ]
-check "E1: tree pruned: no RELEASE*" [ -z "$(ls "$ARG"/RELEASE* 2>/dev/null)" ]
-
-# --- E2: Argon footer credit + port version, Argon as default theme ---
-AFOOT="$TOP/package/mt6890-luci-footer/files/usr/share/ucode/template/themes/argon/footer.ut"
+# --- E2: footer package + default theme (UniWRT > CPE > bootstrap) ---
 FMK="$TOP/package/mt6890-luci-footer/Makefile"
 THEME97="$TOP/package/mt6890-luci-footer/files/etc/uci-defaults/97-mt6890-luci-theme"
-check "E2: argon footer override shipped in luci-footer" [ -f "$AFOOT" ]
-check "E2: argon footer derived from upstream (footer-content kept)" has "$AFOOT" 'footer-content'
-check "E2: argon footer keeps upstream links (Powered by / ArgonTheme)" has "$AFOOT" "ArgonTheme"
-check "E2: argon footer keeps upstream modemenu ul (markup intact)" has "$AFOOT" 'id="modemenu"'
-check "E2: argon footer keeps upstream page_scripts include (scripts intact)" \
-	has "$AFOOT" "page_scripts"
-check "E2: argon footer imports readfile from fs (ucode)" has "$AFOOT" "import { readfile } from 'fs'"
-check "E2: argon footer reads /etc/mt6890_release" has "$AFOOT" "readfile('/etc/mt6890_release')"
-check "E2: argon footer matches MT6890_PORT_VERSION= from the stamp" has "$AFOOT" 'MT6890_PORT_VERSION=(\S+)'
-check "E2: argon footer falls back to plain 'port' when the stamp is missing" has "$AFOOT" "let portver = 'port';"
-check "E2: argon footer credit renders the port version" has "$AFOOT" "{{ portver }}"
-check "E2: argon footer credit line kept (DWR-2000M + Maher)" has "$AFOOT" "D-Link DWR-2000M A3 (MT6890)"
-check "E2: Makefile DEPENDS on luci-theme-argon" grep -q '+luci-theme-argon' "$FMK"
+check "E2: Makefile no longer mentions an argon dependency" hasnt "$FMK" "+luci-theme-argon"
+check "E2: Makefile installs no argon footer" hasnt "$FMK" "themes/argon/footer.ut"
+check "E2: no argon footer override left in the package" \
+	[ ! -e "$TOP/package/mt6890-luci-footer/files/usr/share/ucode/template/themes/argon" ]
 check "E2: Makefile DEPENDS on luci-theme-bootstrap" grep -q '+luci-theme-bootstrap' "$FMK"
-check "E2: Makefile installs the argon footer override" grep -q 'themes/argon/footer.ut' "$FMK"
+check "E2: Makefile DEPENDS on luci-theme-cpe" grep -q '+luci-theme-cpe' "$FMK"
 check "E2: Makefile installs the 97 uci-defaults" grep -q '97-mt6890-luci-theme' "$FMK"
-check "E2: Makefile PKG_VERSION bumped to 2" grep -qx 'PKG_VERSION:=2' "$FMK"
+check "E2: Makefile PKG_VERSION bumped to 4 (argon removed)" grep -qx 'PKG_VERSION:=4' "$FMK"
 check "E2: 97 uci-defaults shipped" [ -f "$THEME97" ]
-check "E2: 97 sets luci.main.mediaurlbase to argon" has "$THEME97" "mediaurlbase='/luci-static/argon'"
-check "E2: 97 sets luci.themes.Argon" has "$THEME97" "luci.themes.Argon='/luci-static/argon'"
+check "E2: 97 prefers UniWRT" has "$THEME97" "mediaurlbase='/luci-static/uniwrt'"
+check "E2: 97 picks the CPE theme next" has "$THEME97" "mediaurlbase='/luci-static/cpe'"
+check "E2: 97 drops a kept Argon registration" has "$THEME97" "delete luci.themes.Argon"
 check "E2: 97 uci-defaults is POSIX sh" sh -n "$THEME97"
 check "E2: 97 has no uci add/add_list (fixed values = idempotent)" \
 	hasnt "$THEME97" "add_list"
@@ -155,16 +113,17 @@ EOF
 	cp "$UCI_E2_LOG" "$E2T/first.log"
 	( PATH="$E2T/bin:$PATH" sh "$THEME97" ); r2=$?
 	check "E2: 97 exits 0 (re-run)" [ "$r2" -eq 0 ]
-	check "E2: 97 uci calls are exactly set/set/commit" \
-		[ "$(cat "$E2T/first.log")" = "uci set luci.main.mediaurlbase=/luci-static/argon
-uci set luci.themes.Argon=/luci-static/argon
+	# no UniWRT / CPE htdocs on the build host -> bootstrap is the fallback
+	check "E2: 97 uci calls on a host without UniWRT/CPE (bootstrap fallback)" \
+		[ "$(cat "$E2T/first.log")" = "uci -q delete luci.themes.Argon
+uci set luci.main.mediaurlbase=/luci-static/bootstrap
 uci commit luci" ]
 	check "E2: 97 re-run issues the same fixed calls (idempotent)" \
 		[ "$(cat "$E2T/first.log")" = "$(tail -n 3 "$UCI_E2_LOG")" ]
 	rm -rf "$E2T"
 fi
 
-# --- G1 (v3.2.1): hostname default Mr-JoE1-DWR2000M, guarded ---
+# --- G1 (v3.2.1): hostname default D-Link-DWR2000M (fork; upstream Mr-JoE1-DWR2000M), guarded ---
 # Stock shipped hostname 'MobileRouter' (evidence/uci-full.txt:
 # system.@system[0].hostname='MobileRouter'); v3.2.0 set the same name
 # unconditionally. v3.2.1: default Mr-JoE1-DWR2000M (owner credit) but ONLY
@@ -212,8 +171,8 @@ EOF
 	g1_new() { # a default hostname is replaced
 		g1_run
 		check "G1: hostname '$1' -> rc 0" [ "$rc" -eq 0 ]
-		check "G1: hostname '$1' -> Mr-JoE1-DWR2000M set" \
-			has "$UCI_G1_LOG" "set system.@system[0].hostname='Mr-JoE1-DWR2000M'"
+		check "G1: hostname '$1' -> D-Link-DWR2000M set" \
+			has "$UCI_G1_LOG" "set system.@system[0].hostname='D-Link-DWR2000M'"
 	}
 	g1_keep() { # a user hostname is kept
 		g1_run
@@ -255,7 +214,7 @@ e3_pkg_dir() { # e3_pkg_dir <name> -> first existing package dir (stdout)
 }
 for p in luci luci-light luci-base luci-mod-admin-full luci-mod-network \
 	luci-mod-status luci-mod-system luci-app-firewall luci-app-package-manager \
-	luci-proto-ppp luci-theme-bootstrap luci-theme-argon mt6890-luci-footer \
+	luci-proto-ppp luci-theme-bootstrap mt6890-luci-footer \
 	mt6890-mtkmipc mt6890-mtkwifi mt6890-sysupgrade vendor-kernel-4.19.205 \
 	vendor-modem-stack vendor-mtwifi-fw vendor-compat-libs; do
 	check "E3: DEFAULT_PACKAGES selects $p" \
@@ -366,8 +325,8 @@ if [ -d "$E4T" ]; then
 		fi
 		printf '%s\n' "$portver"
 	}
-	for f in "$FOOT" "$AFOOT"; do
-		case "$f" in *bootstrap*) n=bootstrap ;; *) n=argon ;; esac
+	for f in "$FOOT"; do
+		n=bootstrap
 		r="$(e4_render "$f" a)"
 		check "E4: $n: renders 'port v3.2.3' when the stamp exists" \
 			[ "$r" = "port v3.2.3" ]
@@ -388,74 +347,7 @@ if [ -d "$E4T" ]; then
 	rm -rf "$E4T"
 fi
 
-# --- E5: one owner for argon footer.ut (opkg check_data_file_clashes) ---
-# Image build ground truth (real opkg install into the image rootfs): both
-# luci-theme-argon and mt6890-luci-footer shipped
-# usr/share/ucode/luci/template/themes/argon/footer.ut, so opkg refused the
-# install: "check_data_file_clashes: Package mt6890-luci-footer wants to
-# install file .../root-mt6890/usr/share/ucode/luci/template/themes/argon/
-# footer.ut — But that file is already provided by package
-# luci-theme-argon" / "opkg_install_cmd: Cannot install package
-# mt6890-luci-footer". The luci and luci-base packages ship no ucode theme
-# templates, so only these two clashed. Fix: the theme defers the file to
-# the port footer package — a Build/Compile override AFTER the luci.mk
-# include (later define wins; luci.mk's own Build/Compile is a no-op
-# without src/, and Build/Compile runs before the install that does
-# cp -pR $(PKG_BUILD_DIR)/ucode/* into the ipk) trims the BUILD-DIR copy
-# only, so mt6890-luci-footer stays the single owner and the vendored
-# source tree stays upstream-identical.
-AMK="$ARG/Makefile"
-ASRC="$ARG/ucode/template/themes/argon/footer.ut"
-# upstream sha256 of ucode/template/themes/argon/footer.ut at vendored
-# commit 5d6a6e8b86ea9aee0f3cbb9637f9140414153a45 (computed from the
-# upstream clone used for E1; update if the theme is ever re-vendored)
-ARG_FOOTER_SHA256=6c52aba9c014d0e425c138449eecc7b9838daa3a6ae541c2fb9845315ea13728
-e5_after() { # <lineA> <lineB>: both exist and lineA < lineB
-	[ -n "$1" ] && [ -n "$2" ] && [ "$1" -lt "$2" ]
-}
-e5_bc="$(sed -n '/^define Build\/Compile$/,/^endef$/p' "$AMK")"
-check "E5: argon Makefile overrides Build/Compile (luci.mk no-op replaced)" \
-	[ -n "$e5_bc" ]
-check "E5: Build/Compile rm -f the build-dir argon footer.ut" \
-	[ -n "$(printf '%s\n' "$e5_bc" | grep -F 'rm -f $(PKG_BUILD_DIR)/ucode/template/themes/argon/footer.ut')" ]
-check "E5: trim touches only the build-dir copy (never the ./ucode source)" \
-	[ -z "$(printf '%s\n' "$e5_bc" | grep -F 'rm -f ./ucode')" ]
-l_inc="$(grep -nF 'include $(TOPDIR)/feeds/luci/luci.mk' "$AMK" | head -n 1 | cut -d: -f1)"
-l_bc="$(grep -n '^define Build/Compile$' "$AMK" | head -n 1 | cut -d: -f1)"
-check "E5: override defined after the luci.mk include (later define wins)" \
-	e5_after "$l_inc" "$l_bc"
-# E6 regression: the STAMP_BUILT recipe of include/package.mk:245 expands
-# $(Build/Compile) at eval time, and luci.mk:355 evals it during the include
-# — BEFORE the define above is parsed — so the frozen recipe kept luci.mk's
-# no-op and the rm never ran (the E5 ipk still shipped footer.ut; V=s showed
-# the .built recipe doing rm/touch only). A trailing BuildPackage re-eval
-# does NOT fix it: Build/DefaultTargets (package.mk:298) self-empties after
-# the first BuildPackage eval, so only Build/CoreTargets — the define that
-# actually carries the stamp recipe — can re-freeze it with the override in
-# scope. A trailing BuildPackage eval would also dump the package stanza
-# twice in metadata (DUMP) mode. The CoreTargets re-eval must be present
-# and stay AFTER the "define Build/Compile" line.
-l_eval="$(grep -nF '$(eval $(Build/CoreTargets))' "$AMK" | head -n 1 | cut -d: -f1)"
-check "E6: Build/CoreTargets re-eval present and AFTER define Build/Compile (freeze-at-eval)" \
-	e5_after "$l_bc" "$l_eval"
-check "E6: no trailing BuildPackage re-eval (DefaultTargets self-empties; DUMP stanza x2)" \
-	[ -z "$(grep -F '$(eval $(call BuildPackage,luci-theme-argon))' "$AMK" | grep -v '^#')" ]
-fins="$(sed -n '/^define Package\/mt6890-luci-footer\/install$/,/^endef$/p' "$FMK")"
-check "E5: mt6890-luci-footer installs themes/argon/footer.ut (single owner)" \
-	[ -n "$(printf '%s\n' "$fins" | grep -F 'themes/argon/footer.ut')" ]
-check "E5: footer pkg installs into /usr/share/ucode/luci/template/themes/argon" \
-	[ -n "$(printf '%s\n' "$fins" | grep -F '$(1)/usr/share/ucode/luci/template/themes/argon')" ]
-check "E5: argon Makefile itself installs no footer.ut (only the build trim)" \
-	[ -z "$(grep -F 'footer.ut' "$AMK" | grep -v '^#' | grep -vF 'rm -f $(PKG_BUILD_DIR)/ucode/template/themes/argon/footer.ut')" ]
-check "E5: argon source footer.ut still on disk (tree upstream-identical)" \
-	[ -f "$ASRC" ]
-if command -v sha256sum >/dev/null 2>&1; then
-	check "E5: source footer.ut sha256 = upstream 5d6a6e8 (unmodified source)" \
-		[ "$(sha256sum "$ASRC" 2>/dev/null | cut -d' ' -f1)" = "$ARG_FOOTER_SHA256" ]
-else
-	echo "E5: sha256sum unavailable, upstream-identity check skipped"
-fi
-
+# (E5/E6 covered the Argon footer.ut ownership; removed with the theme in v3.3)
 # --- G3: HTTPS - px5g shipped so uhttpd generates its cert at first start ---
 # NOT IN STOCK (stock serves http only). uhttpd.init generates
 # /etc/uhttpd.{crt,key} only if /usr/sbin/px5g exists; .config selects
@@ -493,8 +385,8 @@ G4B="$TOP/target/linux/mt6890/base-files/etc/banner"
 G4S="$TOP/target/linux/mt6890/base-files/etc/profile.d/20-mt6890-status.sh"
 check "G4: banner exists" [ -f "$G4B" ]
 check "G4: banner is pure ASCII" eval "! LC_ALL=C grep -qP '[^\\x00-\\x7F]' '$G4B'"
-check "G4: banner credits Mr-JoE1" has "$G4B" "Mr-JoE1"
-check "G4: banner has the github URL" has "$G4B" "https://github.com/Mr-JoE1/openwrt-mt6890"
+check "G4: banner names the fork" has "$G4B" "D-Link-DWR2000M (Fork)"
+check "G4: banner has the github URL" has "$G4B" "https://github.com/roysbike/openwrt-mt6890"
 check "G4: banner width <= 70 cols" eval "! awk 'length(\$0) > 70 { f = 1 } END { exit !f }' '$G4B'"
 check "G4: banner has no placeholders" eval "! grep -q '%[A-Za-z]' '$G4B'"
 check "G4: status script shipped" [ -f "$G4S" ]
@@ -665,8 +557,8 @@ check "G8: js polls every 10 s" eval "grep -q 'poll.add' '$G8J' && grep -q '}, 1
 check "G8: js uses L.resolveDefault(rpc.declare)" \
 	eval "grep -q 'rpc.declare' '$G8J' && grep -q 'L.resolveDefault' '$G8J' && grep -q \"object: 'luci.mt6890'\" '$G8J'"
 check "G8: js has Modem and Bearer sections" eval "grep -q \"_('Modem')\" '$G8J' && grep -q \"_('Bearer')\" '$G8J'"
-check "G8: menu path admin/status/cellular view mt6890/status" \
-	eval "grep -q '\"admin/status/cellular\"' '$G8M' && grep -q '\"path\": \"mt6890/status\"' '$G8M'"
+check "G8: menu path admin/mobile/cellular view mt6890/status" \
+	eval "grep -q '\"admin/mobile/cellular\"' '$G8M' && grep -q '\"path\": \"mt6890/status\"' '$G8M'"
 check "G8: acl grants luci.mt6890 status" \
 	eval "tr -d ' \n' < '$G8A' | grep -q '\"luci-app-mt6890\":{.*\"read\":{\"ubus\":{\"luci.mt6890\":\[\"status\"\]'"
 if command -v node >/dev/null 2>&1; then

@@ -1,0 +1,37 @@
+#!/bin/sh
+# sipgw call history across reboots. Asterisk writes cdr-csv to RAM
+# (/var/log/asterisk/cdr-csv/Master.csv); new lines are appended to a copy on
+# flash once an hour (cron) and when the service stops, and the copy is put
+# back at boot. The flash copy keeps the last $MAX calls (~200 bytes each).
+#   cdr-keep restore | save
+RAM=/var/log/asterisk/cdr-csv/Master.csv
+DIR=/srv/sipgw-cdr
+FLASH=$DIR/Master.csv
+MARK=/var/run/sipgw-cdr.saved
+MAX=5000
+
+case "$1" in
+restore)
+	[ -s "$RAM" ] && exit 0
+	[ -s "$FLASH" ] || exit 0
+	mkdir -p "${RAM%/*}"
+	cp "$FLASH" "$RAM"
+	chown -R asterisk:asterisk "${RAM%/*}" 2>/dev/null
+	wc -l < "$RAM" > "$MARK"
+	;;
+save)
+	[ -f "$RAM" ] || exit 0
+	n=$(wc -l < "$RAM"); s=$(cat "$MARK" 2>/dev/null); s=${s:-0}
+	# history restored from flash counts as saved; a shorter file was rotated
+	if [ ! -f "$MARK" ] && [ -s "$FLASH" ]; then s=0; fi
+	[ "$n" -lt "$s" ] && s=0
+	[ "$n" -gt "$s" ] || exit 0
+	mkdir -p "$DIR"
+	tail -n +"$((s + 1))" "$RAM" >> "$FLASH"
+	if [ "$(wc -l < "$FLASH")" -gt "$MAX" ]; then
+		tail -n "$MAX" "$FLASH" > "$FLASH.tmp" && mv -f "$FLASH.tmp" "$FLASH"
+	fi
+	echo "$n" > "$MARK"
+	;;
+*) echo "usage: $0 restore|save" >&2; exit 1 ;;
+esac

@@ -8,5 +8,358 @@
         ]
       }
     }
+  },
+  "luci-app-mt6890-ethwan": {
+    "description": "Grant access to the Ethernet WAN settings",
+    "read": {
+      "ubus": {
+        "network.interface": [
+          "dump"
+        ],
+        "luci.mt6890": [
+          "ports"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "network"
+      ]
+    },
+    "write": {
+      "uci": [
+        "ethwan",
+        "network"
+      ]
+    }
+  },
+  "luci-app-mt6890-sms": {
+    "description": "Read and send SMS",
+    "read": {
+      "ubus": {
+        "luci.sms": [
+          "info",
+          "list",
+          "sent"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.sms": [
+          "delete",
+          "send",
+          "clear_sent"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-home": {
+    "description": "Home page: status of internet, Wi-Fi, mobile network, telephony and devices",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "status",
+          "clients"
+        ],
+        "luci-rpc": [
+          "getDHCPLeases",
+          "getNetworkDevices"
+        ],
+        "network.interface": [
+          "dump"
+        ],
+        "network.wireless": [
+          "status"
+        ],
+        "system": [
+          "info",
+          "board"
+        ],
+        "luci.sipgw": [
+          "status"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "sipgw",
+        "wireless"
+      ]
+    }
+  },
+  "luci-app-mt6890-qos": {
+    "description": "Grant access to traffic classes (SQM)",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "dpi",
+          "qos"
+        ],
+        "luci-rpc": [
+          "getHostHints"
+        ]
+      },
+      "uci": [
+        "mt6890-qos",
+        "sqm"
+      ]
+    },
+    "write": {
+      "uci": [
+        "mt6890-qos",
+        "sqm"
+      ]
+    }
+  },
+  "luci-app-mt6890-traffic": {
+    "description": "Grant access to traffic insights",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "dpi",
+          "dpi_live"
+        ],
+        "luci-rpc": [
+          "getHostHints"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-lan": {
+    "description": "Grant access to the home network page (devices, fixed addresses, blocking)",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "clients"
+        ],
+        "luci-rpc": [
+          "getDHCPLeases",
+          "getHostHints"
+        ],
+        "iwinfo": [
+          "devices",
+          "info",
+          "assoclist"
+        ]
+      },
+      "uci": [
+        "network",
+        "dhcp",
+        "firewall"
+      ]
+    },
+    "write": {
+      "uci": [
+        "network",
+        "dhcp",
+        "firewall"
+      ],
+      "file": {
+        "/usr/bin/etherwake -D -i br-lan *": [
+          "exec"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-internet": {
+    "description": "Grant access to the Internet overview (5G, cable, DNS provider)",
+    "read": {
+      "ubus": {
+        "luci.mt6890": [
+          "status",
+          "ports",
+          "datacap"
+        ],
+        "network.interface": [
+          "dump"
+        ]
+      },
+      "uci": [
+        "ethwan",
+        "https-dns-proxy",
+        "mt6890-datacap"
+      ]
+    },
+    "write": {
+      "uci": [
+        "https-dns-proxy",
+        "mt6890-datacap"
+      ],
+      "ubus": {
+        "luci.mt6890": [
+          "datacap_reset"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-wifi": {
+    "description": "Grant access to the simple Wi-Fi page",
+    "read": {
+      "ubus": {
+        "iwinfo": [
+          "info",
+          "assoclist"
+        ]
+      },
+      "uci": [
+        "wireless"
+      ]
+    },
+    "write": {
+      "uci": [
+        "wireless"
+      ]
+    }
+  },
+  "luci-app-mt6890-portfw": {
+    "description": "Grant access to the simple port forwarding page",
+    "read": {
+      "ubus": {
+        "luci-rpc": [
+          "getDHCPLeases"
+        ],
+        "network.interface": [
+          "dump"
+        ]
+      },
+      "uci": [
+        "firewall",
+        "dhcp"
+      ]
+    },
+    "write": {
+      "uci": [
+        "firewall"
+      ]
+    }
+  },
+  "luci-app-mt6890-telegram": {
+    "description": "Grant access to Telegram notifications",
+    "read": {
+      "ubus": {
+        "luci.telegram": [
+          "chats"
+        ]
+      },
+      "uci": [
+        "mt6890-telegram"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.telegram": [
+          "test",
+          "run",
+          "report"
+        ]
+      },
+      "uci": [
+        "mt6890-telegram"
+      ]
+    }
+  },
+  "luci-app-mt6890-adblock": {
+    "description": "Ad blocking (simple page)",
+    "read": {
+      "ubus": {
+        "luci.adblocksimple": [
+          "status",
+          "check"
+        ]
+      },
+      "uci": [
+        "adblock"
+      ],
+      "file": {
+        "/etc/adblock/adblock.allowlist": [
+          "read"
+        ],
+        "/etc/adblock/adblock.blocklist": [
+          "read"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.adblocksimple": [
+          "action"
+        ]
+      },
+      "uci": [
+        "adblock"
+      ],
+      "file": {
+        "/etc/adblock/adblock.allowlist": [
+          "write"
+        ],
+        "/etc/adblock/adblock.blocklist": [
+          "write"
+        ]
+      }
+    }
+  },
+  "luci-app-mt6890-recovery": {
+    "description": "Auto-recovery (watchcat)",
+    "read": {
+      "uci": [
+        "watchcat"
+      ]
+    },
+    "write": {
+      "uci": [
+        "watchcat"
+      ]
+    }
+  },
+  "luci-app-mt6890-vpnroute": {
+    "description": "VPN routing (selected services through a VPN)",
+    "read": {
+      "ubus": {
+        "luci.vpnroute": [
+          "status",
+          "vless_status"
+        ]
+      },
+      "uci": [
+        "mt6890-vpnroute"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.vpnroute": [
+          "update",
+          "ovpn_save",
+          "ovpn_remove",
+          "vless_update"
+        ]
+      },
+      "uci": [
+        "mt6890-vpnroute"
+      ]
+    }
+  },
+  "luci-app-mt6890-tailscale": {
+    "description": "Tailscale",
+    "read": {
+      "ubus": {
+        "luci.tailscale": [
+          "status"
+        ]
+      },
+      "uci": [
+        "mt6890-tailscale"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "luci.tailscale": [
+          "save",
+          "login",
+          "logout"
+        ]
+      },
+      "uci": [
+        "mt6890-tailscale"
+      ]
+    }
   }
 }

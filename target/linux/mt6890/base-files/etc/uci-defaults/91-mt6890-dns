@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Fork default: dnsmasq answers with private ("grey") addresses too.
+# OpenWrt drops upstream answers that point to 10/8, 172.16/12, 192.168/16
+# (DNS rebind protection), so names of hosts behind a VPN or in an office
+# network (e.g. a public record pointing to 172.29.x.x) came back empty.
+# Runs once per flashed image; change it back with
+#   uci set dhcp.@dnsmasq[0].rebind_protection=1; uci commit dhcp
+
+i=0
+while uci -q get dhcp.@dnsmasq[$i] >/dev/null; do
+	uci -q set dhcp.@dnsmasq[$i].rebind_protection='0'
+	i=$((i + 1))
+done
+[ "$i" -gt 0 ] && uci -q commit dhcp
+
+exit 0

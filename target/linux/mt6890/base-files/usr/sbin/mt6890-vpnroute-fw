@@ -1,0 +1,4 @@
+#!/bin/sh
+# fw3 include: the firewall flushed our chains, put them back
+[ -x /usr/sbin/mt6890-vless ] && /usr/sbin/mt6890-vless fw
+/usr/sbin/mt6890-vpnroute apply

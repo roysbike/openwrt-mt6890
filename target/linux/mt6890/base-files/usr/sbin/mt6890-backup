@@ -1,0 +1,83 @@
+#!/bin/sh
+# Configuration snapshots before every change (fork addition).
+#   mt6890-backup [label]     save /root/backups/<date>-<label>.tar.gz
+#   mt6890-backup list        list snapshots, newest first
+#   mt6890-backup restore F   unpack snapshot F over / (like LuCI restore);
+#                             a snapshot of the current state is taken first.
+#                             Services are not restarted: reload or reboot.
+# Snapshots hold what `sysupgrade -b` saves (minus older snapshots): /etc/config, changed conffiles,
+# /etc/sysupgrade.conf entries (Asterisk keys/configs are added there).
+# They hold secrets (Wi-Fi keys, SIP passwords): the directory is 0700.
+# Keeps the newest $KEEP (default 15), fewer when the flash runs low: older
+# snapshots go while less than $MINFREE KiB (default 4096) is free, but the
+# newest 2 always stay. POSIX sh (busybox ash).
+
+DIR=/root/backups
+KEEP=${KEEP:-15}
+MINFREE=${MINFREE:-4096}
+
+die() { echo "mt6890-backup: $*" >&2; exit 1; }
+
+ensure_keep() {
+	local p
+	for p in /etc/asterisk/ /etc/sms/; do
+		[ -e "$p" ] || continue
+		grep -qxF "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
+	done
+}
+
+free_kb() { df -k "$DIR" 2>/dev/null | awk 'NR == 2 {print $4 + 0}'; }
+
+prune() {
+	local f
+	ls -1t "$DIR"/*.tar.gz 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r f; do rm -f "$f"; done
+	# snapshots can be MBs each (imported vendor files): keep the flash usable
+	while [ "$(free_kb)" -lt "$MINFREE" ]; do
+		f=$(ls -1t "$DIR"/*.tar.gz 2>/dev/null | tail -n +3 | tail -n 1)
+		[ -n "$f" ] || break
+		rm -f "$f"
+	done
+}
+
+save() {
+	local label f
+	label=$(printf '%s' "${1:-manual}" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)
+	mkdir -p "$DIR" && chmod 700 "$DIR"
+	ensure_keep
+	f="$DIR/$(date +%Y%m%d-%H%M%S)-$label.tar.gz"
+	# the files `sysupgrade -b` would save, minus the snapshots themselves
+	# (/root/backups is kept across upgrades, so each snapshot used to
+	# contain all older ones and the size doubled every time)
+	# nor the imported vendor files and big binaries kept across upgrades:
+	# they are not settings and make each snapshot MBs
+	sysupgrade -l 2>/dev/null | grep -v "^$DIR/" |
+		grep -vE '^/usr/(lib/sipgw-fxs|lib/mt6890-sms|bin/stoneoim_sms|lib/mt6890-tailscale)/' |
+		sed 's|^/||' > "$DIR/.list" &&
+		[ -s "$DIR/.list" ] && tar -C / -czf "$f" -T "$DIR/.list" 2>/dev/null ||
+		{ rm -f "$f" "$DIR/.list"; die "backup failed"; }
+	rm -f "$DIR/.list"
+	chmod 600 "$f"
+	prune
+	echo "$f"
+}
+
+case "$1" in
+	list)
+		ls -1t "$DIR"/*.tar.gz 2>/dev/null | while read -r f; do
+			printf '%s  %s\n' "$(wc -c < "$f" | awk '{printf "%7d", $1}')" "$f"
+		done
+		;;
+	restore)
+		[ -f "$2" ] || die "no such snapshot: $2"
+		tar -tzf "$2" >/dev/null 2>&1 || die "not a valid archive: $2"
+		save before-restore >/dev/null
+		tar -xzf "$2" -C / || die "restore failed"
+		echo "restored $2 (services not restarted)"
+		;;
+	-h|--help|help)
+		sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+		;;
+	*)
+		save "$1"
+		;;
+esac

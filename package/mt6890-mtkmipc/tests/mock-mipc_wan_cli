@@ -25,6 +25,8 @@
 #                   "none" -> prints nothing, else printed verbatim
 #   --at_cmd <AT>  -> "OK"; the AT command itself is in the argv log line
 #                   (v3.2.0 D5 sim_switch port asserts the AT sequence)
+#   --at_cmd_old <AT> -> "AT response:OK" like the real CLI; for AT+ESIMMAP?
+#                   "AT response:+ESIMMAP: $MOCK_MIPC_ESIMMAP" (default 1)
 #   MOCK_MIPC_RAT   text after "Current: " in the --nw_get_rat reply
 #                   (default 3/4/5G; v3.2.1 G5); --nw_set_rat -> "OK"
 #   MOCK_MIPC_RAT_HANG  non-empty: only --nw_get_rat hangs (20 s real sleep,
@@ -53,6 +55,11 @@ case "$1" in
 	echo "OK" ;;
 --at_cmd)
 	echo "OK" ;;
+--at_cmd_old)
+	case "${2:-}" in
+	"AT+ESIMMAP?") printf 'AT response:+ESIMMAP: %s\nOK\n' "${MOCK_MIPC_ESIMMAP:-1}" ;;
+	*) printf 'AT response:OK\n' ;;
+	esac ;;
 --nw_get_rat)
 	if [ -n "${MOCK_MIPC_RAT_HANG:-}" ]; then
 		echo "$$" >> "${MOCK_MIPC_HANG_PIDS:-/dev/null}"

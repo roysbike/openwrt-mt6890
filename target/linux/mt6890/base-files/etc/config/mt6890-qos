@@ -1,0 +1,32 @@
+# Traffic classes for SQM (fork addition). Edited on LuCI Internet >
+# Traffic classes; applied by /etc/init.d/mt6890-qos while SQM is on.
+#   hnat_threshold  HW NAT bind threshold (packets/s) while SQM is on;
+#                   65535 keeps every flow on the CPU (stock: 30).
+#   voice_app       presets marked EF -> priority class: sip, whatsapp,
+#                   facetime, zoom, meet, teams, wifi_calling
+#   voice_udp       extra UDP ports/ranges marked EF
+#   interactive_tcp TCP ports marked AF42 -> priority class
+#   bulk_mb         TCP connections with more than this many MB upstream
+#                   are marked CS1 -> background class (0 = off)
+#   prio_cat/bg_cat DPI categories (netifyd tags: voip, games,
+#                   file-sharing …) whose flows go to priority / background
+#   prio_app/bg_app DPI applications (netify.zoom, netify.steam …); an
+#                   application setting wins over its category
+# config device: per-device class by MAC, option class priority|background
+config qos 'main'
+	option enabled '1'
+	option hnat_threshold '65535'
+	option bulk_mb '10'
+	list voice_app 'sip'
+	list voice_app 'whatsapp'
+	list voice_app 'facetime'
+	list voice_app 'zoom'
+	list voice_app 'meet'
+	list voice_app 'teams'
+	list interactive_tcp '22'
+	list interactive_tcp '5061'
+	list prio_cat 'voip'
+	list prio_cat 'games'
+	list prio_cat 'remote-desktop'
+	list bg_cat 'file-sharing'
+	list bg_cat 'os-software-updates'

@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# 5G data plan counter: cron ticks every 5 min; this puts the cron lines in
+# place at boot, counts once after start, and saves to flash at shutdown.
+START=99
+STOP=10
+
+start() {
+	grep -q "mt6890-datacap tick" /etc/crontabs/root 2>/dev/null ||
+		echo '*/5 * * * * /usr/sbin/mt6890-datacap tick' >> /etc/crontabs/root
+	grep -q "mt6890-datacap save" /etc/crontabs/root 2>/dev/null ||
+		echo '27 * * * * /usr/sbin/mt6890-datacap save' >> /etc/crontabs/root
+	/usr/sbin/mt6890-datacap tick
+}
+
+stop() {
+	/usr/sbin/mt6890-datacap tick
+	/usr/sbin/mt6890-datacap save
+}

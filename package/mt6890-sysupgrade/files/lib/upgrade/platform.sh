@@ -165,6 +165,27 @@ mt6890_select() { # -> prints "current target source"
 	echo "$booted $(mt6890_slot_other "$booted") cmdline"
 }
 
+# The new slot's first boot unpacks the settings archive into rootfs_data
+# while the archive is still there: both must fit, or the files at the end
+# of the archive are lost. Room: the LEBs the image leaves to rootfs_data
+# (240 usable on this NAND, less the ones the image uses), minus UBIFS
+# overhead, at 85%.
+mt6890_backup_fits() { # <img>
+	local es n need room
+	[ -n "${UPGRADE_BACKUP:-}" ] && [ -f "$UPGRADE_BACKUP" ] || return 0
+	[ "$(mt6890_image_type "$1")" = ubi ] || return 0
+	es=262144
+	n="$(mt6890_used_blocks "$1" "$es")"
+	room=$(( (240 - n - 10) * 253952 / 100 * 85 ))
+	need=$(( $(mt6890_fsize "$UPGRADE_BACKUP") + $(tar -tzvf "$UPGRADE_BACKUP" 2>/dev/null | awk '{s += $3} END {print s + 0}') ))
+	if [ "$need" -gt "$room" ]; then
+		mt6890_log "pre_upgrade: the settings archive needs $((need / 1048576)) MiB to unpack, the new slot has room for $((room / 1048576)) MiB - REFUSED, nothing written (make room: big files under the kept paths, /root/backups)"
+		return 1
+	fi
+	mt6890_log "pre_upgrade: settings archive needs $((need / 1048576)) of $((room / 1048576)) MiB"
+	return 0
+}
+
 platform_pre_upgrade() {
 	local sel cur tgt src part num type
 	rm -f "$MT6890_INTENT"
@@ -174,6 +195,7 @@ platform_pre_upgrade() {
 	part="$(mt6890_slot_part "$tgt")"
 	num="$(mt6890_mtd_num "$part")" || { mt6890_log "pre_upgrade: no $part in /proc/mtd"; return 1; }
 	type="$(mt6890_image_type "$4")"
+	mt6890_backup_fits "$4" || return 1
 	{
 		echo "current=$cur"
 		echo "target=$tgt"
@@ -231,7 +253,10 @@ mt6890_attach_and_config() { # <mtdnum> [attach-only]
 	rv="$(mt6890_ubi_vol "$d" rootfs_data)" || { mt6890_log "verify: volume 'rootfs_data' missing on mtd$1"; rc=1; }
 	if [ "$rc" = 0 ] && [ -n "${UPGRADE_BACKUP:-}" ] && [ -f "$UPGRADE_BACKUP" ]; then
 		mkdir -p "$MT6890_MNT"
-		if mount -t ubifs "$MT6890_DEVDIR/$rv" "$MT6890_MNT"; then
+		# by volume name (ubiD_N): in the stage2 ramfs /dev has no node for a
+		# volume attached there, and "/dev/ubiD_N" then fails with EINVAL
+		if mount -t ubifs "$rv" "$MT6890_MNT" 2>/dev/null ||
+			mount -t ubifs "$MT6890_DEVDIR/$rv" "$MT6890_MNT"; then
 			cp -f "$UPGRADE_BACKUP" "$MT6890_MNT/$BACKUP_FILE" && sync && \
 				[ -s "$MT6890_MNT/$BACKUP_FILE" ] && echo "config=saved" >> "$MT6890_INTENT" || \
 				mt6890_log "config: copy to new rootfs_data failed (upgrade continues, config lost)"

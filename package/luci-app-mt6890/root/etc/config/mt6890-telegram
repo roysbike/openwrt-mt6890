@@ -1,0 +1,11 @@
+# Telegram notifications (fork addition): 5G & VoIP > Telegram.
+config telegram 'main'
+	option enabled '0'
+	option token ''
+	option chat_id ''
+	option label 'D-Link DWR-2000M'
+	option interval '30'
+	option sms '1'
+	option delete_sms '0'
+	option missed '1'
+	option voicemail '1'

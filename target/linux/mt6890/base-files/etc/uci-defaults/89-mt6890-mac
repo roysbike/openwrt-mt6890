@@ -1,0 +1,37 @@
+#!/bin/sh
+# Fixed Ethernet MAC addresses from the factory data (fork addition).
+# The Ethernet driver makes up a random MAC on every boot, so the router got a
+# new DHCP address on its WAN port after each reboot. The factory MAC (the
+# one on the label) is in /customer/cpe/code/user_code (ETH_MAC=, mounted by
+# mt6890-mts at START=00): LAN (br-lan) gets it, the Ethernet WAN (eth0.2) the
+# next one. MACs already set by the user are kept.
+. /lib/functions/system.sh
+
+f=/customer/cpe/code/user_code
+mac="$(sed -n 's/^ETH_MAC=//p' "$f" 2>/dev/null | head -n1 | tr 'A-F' 'a-f' | tr -d '\r ')"
+echo "$mac" | grep -qE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || exit 0
+wan="$(macaddr_add "$mac" 1)"
+
+dev_section() { # <device name> -> uci section of that network device
+	local i=0 n
+	while n="$(uci -q get "network.@device[$i].name")"; do
+		[ "$n" = "$1" ] && { echo "@device[$i]"; return 0; }
+		i=$((i + 1))
+	done
+	return 1
+}
+
+set_mac() { # <device> <mac>
+	local s
+	s="$(dev_section "$1")" || {
+		uci -q add network device >/dev/null
+		s="@device[-1]"
+		uci set "network.$s.name=$1"
+	}
+	[ -n "$(uci -q get "network.$s.macaddr")" ] || uci set "network.$s.macaddr=$2"
+}
+
+set_mac br-lan "$mac"
+set_mac eth0.2 "$wan"
+uci commit network
+exit 0

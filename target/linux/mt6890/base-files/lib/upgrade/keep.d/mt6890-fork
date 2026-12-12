@@ -1,0 +1,18 @@
+# Kept across firmware updates (fork additions)
+/etc/asterisk/
+/etc/sms/
+/srv/sipgw-cdr/
+/srv/sipgw-voicemail/
+/etc/mt6890-vpnroute/
+/etc/mt6890-vless/
+/etc/mt6890-datacap.state
+/etc/openvpn/
+/etc/mt6890-telegram/
+/etc/adblock/
+/etc/traffic-db/
+/root/backups/
+# vendor parts imported from your own stock firmware (never shipped in the image)
+/usr/lib/sipgw-fxs/
+/usr/bin/stoneoim_sms
+/usr/lib/mt6890-sms/
+/etc/tailscale/

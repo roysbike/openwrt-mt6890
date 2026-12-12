@@ -3,3 +3,5 @@ openwrt/
 evidence/
 /bin/
 package/vendor/*/files/
+out/
+__pycache__/

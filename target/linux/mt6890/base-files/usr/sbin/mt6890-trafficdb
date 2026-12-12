@@ -1,0 +1,33 @@
+#!/bin/sh
+# Keep the traffic statistics across reboots (fork addition).
+# vnStat, nlbwmon and the insights aggregator keep their data in RAM. This copies them
+# to /etc/traffic-db on flash once an hour (cron) and at shutdown, and puts
+# them back at boot before the daemons start. ~100 KB per hour of writes.
+#   mt6890-trafficdb save | restore
+P=/etc/traffic-db
+case "$1" in
+save)
+	mkdir -p "$P/vnstat" "$P/nlbwmon"
+	pidof nlbwmon >/dev/null && nlbw -c commit >/dev/null 2>&1
+	if [ -s /var/lib/vnstat/vnstat.db ]; then
+		cp /var/lib/vnstat/vnstat.db "$P/vnstat/vnstat.db.new" && mv -f "$P/vnstat/vnstat.db.new" "$P/vnstat/vnstat.db"
+	fi
+	if [ -s /tmp/mt6890-dpi.json ]; then
+		cp /tmp/mt6890-dpi.json "$P/dpi.json.new" && mv -f "$P/dpi.json.new" "$P/dpi.json"
+	fi
+	for f in /var/lib/nlbwmon/*; do
+		[ -f "$f" ] && cp "$f" "$P/nlbwmon/"
+	done
+	;;
+restore)
+	if [ -s "$P/vnstat/vnstat.db" ] && [ ! -s /var/lib/vnstat/vnstat.db ]; then
+		mkdir -p /var/lib/vnstat && cp "$P/vnstat/vnstat.db" /var/lib/vnstat/
+	fi
+	if [ -d "$P/nlbwmon" ] && [ -z "$(ls /var/lib/nlbwmon 2>/dev/null)" ]; then
+		mkdir -p /var/lib/nlbwmon && cp "$P/nlbwmon/"* /var/lib/nlbwmon/ 2>/dev/null
+	fi
+	;;
+*)
+	echo "usage: $0 save|restore" >&2; exit 2 ;;
+esac
+exit 0

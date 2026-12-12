@@ -1,0 +1,15 @@
+Vendored unmodified from https://github.com/ox1d3x3/uniwrt-luci
+commit 6729393581d441c676fc6fe382dc801354e68321, Apache License 2.0 (see LICENSE). Update by copying
+luci-theme-uniwrt/ from a newer upstream commit.
+Local change: menu-uniwrt.js gains a "mobile" icon (antenna) for the
+fork's top-level 5G & Telephony block (admin/mobile).
+Local change: view/uniwrt/netmap.js shows the fork's 5G modem (operator,
+network, signal), the LAN1 / LAN2-WAN ports and a Telephony group (SIP
+phones and the FXS port); marked "D-Link DWR-2000M fork" in the code.
+Local change: menu-uniwrt.js reloads the menu once when the server tree
+differs from the one cached at login (pages added or moved later).
+- menu-uniwrt.js + header.ut: simple menu by default, "Advanced" button in
+  the top bar shows every page (localStorage mt6890-advanced).
+- view/uniwrt/overview.js: VoIP card (luci.sipgw status).
+
+- view/uniwrt/overview.js: Storage is a tile in the top row (flash %, tmp/swap in the sub line); Quick Actions is one compact row of buttons pointing at the fork's simple pages (Internet, Wi-Fi, Home network, Port forwarding, VoIP, SMS, Backup, Reboot).

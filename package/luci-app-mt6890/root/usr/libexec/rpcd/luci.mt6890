@@ -187,18 +187,43 @@ build_status() {
 	printf '}}\n'
 }
 
-cache_fresh() {
+# cache_age_lt <seconds>: the cache exists, is a plain file and is younger
+cache_age_lt() {
 	local m now
 	[ -s "$CACHE" ] && [ ! -L "$CACHE" ] || return 1
-	m="$(stat -c %Y "$CACHE" 2>/dev/null)" || return 1
+	m="$(date -r "$CACHE" +%s 2>/dev/null)" || return 1   # busybox has no stat
 	now="$(date +%s)"
 	case "$m$now" in *[!0-9]*|'') return 1 ;; esac
-	[ $((now - m)) -ge 0 ] && [ $((now - m)) -lt "$CACHE_TTL" ]
+	[ $((now - m)) -ge 0 ] && [ $((now - m)) -lt "$1" ]
+}
+cache_fresh() { cache_age_lt "$CACHE_TTL"; }
+# a cache this old is still served at once while a fresh one is built
+CACHE_STALE=180
+
+# rebuild the cache (one builder at a time); prints nothing
+status_rebuild() {
+	local w
+	w="$(mktemp -d /tmp/mt6890-status.XXXXXX 2>/dev/null)" || return 1
+	WORK="$w"
+	build_status > "$w/json"
+	# atomic replace (mv replaces a planted symlink rather than following it)
+	if [ -s "$w/json" ]; then
+		cp "$w/json" "$CACHE.$$" 2>/dev/null && mv -f "$CACHE.$$" "$CACHE" 2>/dev/null
+		rm -f "$CACHE.$$"
+	fi
+	rm -rf "$w"
 }
 
 method_status() {
 	if cache_fresh; then
 		cat "$CACHE"
+		return 0
+	fi
+	# stale-while-revalidate: the modem takes ~7 s to answer, so a recent
+	# cache is returned at once and refreshed in the background
+	if cache_age_lt "$CACHE_STALE"; then
+		cat "$CACHE"
+		( flock -n 9 || exit 0; status_rebuild ) 9>/var/lock/mt6890-status.lock >/dev/null 2>&1 </dev/null &
 		return 0
 	fi
 	WORK="$(mktemp -d /tmp/mt6890-status.XXXXXX 2>/dev/null)" || WORK="/tmp/mt6890-status.$$" 
@@ -212,13 +237,87 @@ method_status() {
 	return 0
 }
 
+# LAN neighbours with a MAC (any state but FAILED/INCOMPLETE), one per MAC.
+# REACHABLE/DELAY/PROBE = active now; STALE = seen recently.
+method_clients() {
+	printf '{"clients":['
+	ip -4 neigh show dev br-lan 2>/dev/null | awk '
+		$2 == "lladdr" && $NF != "FAILED" && $NF != "INCOMPLETE" && !seen[$3]++ {
+			printf "%s{\"ip\":\"%s\",\"mac\":\"%s\",\"state\":\"%s\"}", (n++ ? "," : ""), $1, toupper($3), $NF
+		}'
+	printf ']}\n'
+}
+
+# SQM / traffic class counters for Internet > Traffic classes.
+# HTB classes of simple.qos on the SQM interface: 1:11 priority,
+# 1:12 normal, 1:13 background (bytes, packets, drops, ceiling).
+method_qos() {
+	local dev en svc chain
+	dev="$(uci -q get sqm.wan.interface)"
+	case "$dev" in *[!A-Za-z0-9._-]*|'') dev='' ;; esac
+	en="$(uci -q get sqm.wan.enabled)"
+	svc=false; /etc/init.d/mt6890-qos enabled 2>/dev/null && svc=true
+	chain=false; iptables -t mangle -S MT6890_QOS >/dev/null 2>&1 && chain=true
+	printf '{"sqm":%s,"device":"%s","service":%s,"rules":%s,"classes":[' \
+		"$([ "$en" = 1 ] && echo true || echo false)" "$dev" "$svc" "$chain"
+	[ -n "$dev" ] && tc -s class show dev "$dev" 2>/dev/null | awk '
+		$1 == "class" && $2 == "htb" && $3 ~ /^1:1[123]$/ {
+			id = $3; ceil = ""
+			for (i = 4; i < NF; i++) if ($i == "ceil") ceil = $(i + 1)
+			next
+		}
+		id != "" && $1 == "Sent" {
+			d = $0; sub(/.*dropped /, "", d); sub(/,.*/, "", d)
+			printf "%s{\"id\":\"%s\",\"ceil\":\"%s\",\"bytes\":%s,\"packets\":%s,\"dropped\":%s}", (n++ ? "," : ""), id, ceil, $2, $4, d + 0
+			id = ""
+		}'
+	printf ']}\n'
+}
+
+# Internet > Insights: state of the netifyd aggregator (mt6890-dpi).
+method_dpi() {
+	local running=false
+	pidof netifyd >/dev/null && running=true
+	printf '{"netifyd":%s,"state":%s}\n' "$running" "$(cat /tmp/mt6890-dpi.json 2>/dev/null || echo null)"
+}
+
+# Dashboards: per-device traffic now and today (small file, every 15 s).
+method_dpi_live() {
+	local running=false
+	pidof netifyd >/dev/null && running=true
+	printf '{"netifyd":%s,"live":%s}\n' "$running" "$(cat /tmp/mt6890-dpi-live.json 2>/dev/null || echo null)"
+}
+
+# Physical Ethernet ports on the case: LAN1 = switch port 0 (eth0.1),
+# LAN2/WAN = switch port 1 (eth0.2, the stock LAN/WAN port).
+method_ports() {
+	local p l n=0
+	printf '{"ports":['
+	for p in 0 1; do
+		l="$(swconfig dev switch0 port $p get link 2>/dev/null)"
+		printf '%s{"port":%d,"up":%s,"speed":"%s","duplex":"%s"}' "$([ $n -gt 0 ] && echo ,)" $p \
+			"$(case "$l" in *link:up*) echo true ;; *) echo false ;; esac)" \
+			"$(echo "$l" | sed -n 's/.*speed:\([0-9]*\).*/\1/p')" \
+			"$(case "$l" in *full-duplex*) echo full ;; *half-duplex*) echo half ;; esac)"
+		n=$((n + 1))
+	done
+	printf ']}\n'
+}
+
 case "$1" in
 list)
-	printf '{"status":{}}\n'
+	printf '{"status":{},"clients":{},"qos":{},"dpi":{},"dpi_live":{},"ports":{},"datacap":{},"datacap_reset":{}}\n'
 	;;
 call)
 	case "$2" in
 	status) method_status ;;
+	clients) method_clients ;;
+	qos) method_qos ;;
+	dpi) method_dpi ;;
+	dpi_live) method_dpi_live ;;
+	ports) method_ports ;;
+	datacap) /usr/sbin/mt6890-datacap tick >/dev/null 2>&1; /usr/sbin/mt6890-datacap status ;;
+	datacap_reset) /usr/sbin/mt6890-datacap reset >/dev/null 2>&1; echo '{"ok":true}' ;;
 	*)
 		printf '{"error":"Method not found"}\n'
 		exit 1
@@ -226,7 +325,7 @@ call)
 	esac
 	;;
 *)
-	echo "usage: ${0##*/} list | call status" >&2
+	echo "usage: ${0##*/} list | call status|clients" >&2
 	exit 2
 	;;
 esac

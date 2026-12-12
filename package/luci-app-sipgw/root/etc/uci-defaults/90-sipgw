@@ -1,0 +1,52 @@
+#!/bin/sh
+# First boot / install: back up the stock Asterisk configs sipgw replaces,
+# make a TLS key for the LAN listener, give phones without a secret a random
+# one, and hand Asterisk's start to sipgw.
+
+A=/etc/asterisk
+mkdir -p "$A/sipgw-orig" "$A/keys"
+for f in pjsip.conf extensions.conf; do
+	[ -f "$A/$f" ] && [ ! -f "$A/sipgw-orig/$f" ] && cp "$A/$f" "$A/sipgw-orig/$f"
+done
+
+if [ ! -s "$A/keys/asterisk.key" ]; then
+	lan="$(uci -q get network.lan.ipaddr | cut -d/ -f1)"
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+		-days 3650 -subj "/CN=pbx.lan" \
+		-addext "subjectAltName=DNS:pbx.lan${lan:+,IP:$lan}" \
+		-keyout "$A/keys/asterisk.key" -out "$A/keys/asterisk.crt" 2>/dev/null
+fi
+chown -R asterisk:asterisk "$A/keys" 2>/dev/null
+chmod 600 "$A/keys/asterisk.key" 2>/dev/null
+
+fill_secret() {
+	[ -n "$(uci -q get "sipgw.$1.secret")" ] && return
+	uci set "sipgw.$1.secret=$(openssl rand -hex 12)"
+}
+. /lib/functions.sh
+config_load sipgw
+config_foreach fill_secret phone
+# configs from before the FXS section existed
+[ -n "$(uci -q get sipgw.fxs)" ] || {
+	uci set sipgw.fxs=fxs
+	uci set sipgw.fxs.enabled=0
+	uci set sipgw.fxs.ext=310
+	uci set sipgw.fxs.name='Analog phone'
+	uci set sipgw.fxs.region=ae
+	uci set sipgw.fxs.cid=fsk_etsi
+	uci set sipgw.fxs.digit_timeout=4
+}
+fill_secret fxs
+[ -n "$(uci -q get sipgw.sim)" ] || {
+	uci set sipgw.sim=sim
+	uci set sipgw.sim.enabled=0
+	uci set sipgw.sim.ring='300 301 310'
+}
+fill_secret sim
+uci commit sipgw
+
+# asterisk is started by sipgw (after the config is generated)
+uci -q set asterisk.general.enabled=1 && uci commit asterisk
+/etc/init.d/asterisk disable 2>/dev/null
+/etc/init.d/sipgw enable
+exit 0
