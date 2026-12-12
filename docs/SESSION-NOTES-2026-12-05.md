@@ -504,3 +504,20 @@ nothing, when archive plus contents exceed the target slot's room
 services up, slot A confirmed. A copy of the vendor voice/SMS files is kept
 off-router in backups/router2/vendor/. Router 1 needs the new
 `/lib/upgrade/platform.sh` and keep.d before its next flash.
+
+## 26. Router 1: RU tunnel down, RuTracker via EU, voicemail off (2026-12-12)
+
+- The only Russian server in the subscription ("Россия", hysteria2) stopped answering.
+  Router 1 runs the old firmware without the health fallback, so every group sent to the
+  RU tunnel went dark: the Novofon website, gosuslugi/banks and the Novofon SIP trunk
+  (registration "Rejected"). Groups Novofon, "Russian sites closed to foreign visitors" and
+  "Russian government services and banks" were switched off; everything works direct again.
+- New own group "Novofon website" (off until the RU server is back): `novofon.com`,
+  `www.novofon.ru`, `my.novofon.ru`. Not `novofon.ru`: a listed name also covers its
+  subdomains, which would pull `sip.novofon.ru` into the VPN.
+- New own group "RuTracker" via EU (enabled): rutracker.org/.net/.cc and t-ru.org.
+  Checked from a LAN PC: Cloudflare trace `loc=PL`. A CLI-added group needs
+  `mt6890-vpnroute update` before it has lists. The image now has a "RuTracker" preset (off).
+- Voicemail switched off on router 1 (`sipgw.voicemail.enabled=0`, `/etc/init.d/sipgw reload`):
+  an unanswered call now rings 25 s and hangs up instead of being answered (and billed).
+  The image default was already off.

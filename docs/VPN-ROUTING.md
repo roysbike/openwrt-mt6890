@@ -21,6 +21,7 @@ UAE:
 | Discord, Google Meet, X | itdoginfo `Subnets/IPv4/*.lst` |
 | Zoom, Google/YouTube | ASNs via RIPEstat |
 | TikTok | itdoginfo `Services/tiktok.lst` (domain names) |
+| RuTracker | `rutracker.org`, `.net`, `.cc` and the `t-ru.org` trackers; via the first VPN (EU) |
 | My list | your own ASNs, networks and domain names |
 
 Each group has a "via <VPN>" selector. VPNs are added with **Add VPN…**.
@@ -87,7 +88,15 @@ server answers again (the other servers of the tunnel take over first).
 **Add my group…** creates a group of your own (as many as needed).
 - Contents: ASNs, networks and domain names, one per line.
 - Each group picks its own VPN, e.g. "Bank" via a VPN in one country, "Work" via another.
-- Domain names are resolved by the router every 30 minutes. Only the names listed are matched: add `www.`, `api.` etc. where a site uses them.
+- Domain names are resolved by the router every 30 minutes (the name and `www.`).
+  Other subdomains join the group when a device first connects to them (see "How it works").
+- **A name covers all its subdomains.** Before you add a whole domain, check that it
+  does not also hold a service that must stay direct. Example: `novofon.ru` would also
+  send `sip.novofon.ru` (the phone line) into the VPN. For the Novofon website, list
+  `novofon.com`, `www.novofon.ru` and `my.novofon.ru` instead (`novofon.ru` only redirects
+  to `novofon.com`).
+- A group added from the CLI gets its lists only after `mt6890-vpnroute update`;
+  a restart alone does not build them.
 
 ## VLESS from a subscription (Remnawave and others)
 
@@ -119,8 +128,8 @@ Not supported: the `xhttp` transport (not in sing-box); such servers are listed 
 ## Limits
 
 - IPv4 only: the LAN has no routed IPv6.
-- Domain-name groups are resolved by the router, so subdomains that are not
-  listed are not covered.
+- Domain-name groups are resolved by the router. A subdomain that is not listed
+  goes direct until a device has opened it once.
   - dnsmasq-based ipsets are not possible here: OpenWrt 24.10's `dnsmasq-full`
     has only nftset, and this 4.19 vendor kernel uses iptables.
   - Devices that use their own encrypted DNS still match by IP, because they
